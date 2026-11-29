@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.2
+
+- The rail now has three independent sort layers: folder order, session order
+  inside folders, and the flat list order. The Arrange panel keeps each choice
+  on this device and stays open while you try an order.
+- Folders default to A–Z; sessions inside them default to newest first.
+- Long folders are paged after sorting, so "Show N more" reveals the next rows
+  in the chosen order.
+- The selected session stays in view when switching between list and tree.
+- A session that OpenCode marks as mid-turn shows a working pulse in the rail
+  and header. Apply is held until the turn ends, the review rechecks every five
+  seconds, and a deliberate override is available after an explicit
+  acknowledgement.
+- Project field and folder edits warn when another session in the same project
+  is working.
+- Editing reasoning or a tool call opens its disclosure automatically, and long
+  editors cap their height instead of pushing the transcript away.
+
 ## 0.1.1
 
 - The session rail now switches between a flat list and a collapsible project

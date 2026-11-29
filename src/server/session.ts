@@ -2,13 +2,16 @@ import type {
   Draft,
   Issue,
   Session,
+  SessionActivity,
   SessionManifest,
   ValidationResult,
 } from "../shared/types";
 import {
   computeBaseHashCached,
+  countBusySessionsInProject,
   countSession,
   getProjectRow,
+  isSessionBusy,
   mapProject,
   mapSession,
   openRead,
@@ -76,6 +79,8 @@ export function buildManifest(sessionId: string, defaultBranch: string): Session
 
   const branches = listBranches(sessionId);
   const head = getHead(sessionId, defaultBranch);
+  const busy = isSessionBusy(raw);
+  const otherBusy = countBusySessionsInProject(session.project_id, sessionId);
 
   return {
     session,
@@ -88,7 +93,20 @@ export function buildManifest(sessionId: string, defaultBranch: string): Session
     head,
     issues: dedupe(issues),
     parsed_errors: parseErrors,
+    busy,
+    busy_since: busy ? Number(raw.time_busy) : null,
+    other_busy_in_project: otherBusy,
     session_raw,
+  };
+}
+
+export function readSessionActivity(sessionId: string): SessionActivity {
+  const raw = requireSession(sessionId);
+  const busy = isSessionBusy(raw);
+  return {
+    busy,
+    busy_since: busy ? Number(raw.time_busy) : null,
+    other_busy_in_project: countBusySessionsInProject(String(raw.project_id), sessionId),
   };
 }
 

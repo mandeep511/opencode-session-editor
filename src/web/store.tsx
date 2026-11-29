@@ -14,6 +14,7 @@ import type {
   ProjectDirectory,
   ProjectSummary,
   ServerStatus,
+  SessionActivity,
   SessionListItem,
   SessionManifest,
   ValidationResult,
@@ -21,6 +22,7 @@ import type {
 import { api, ClientError, errorMessage, jsonBody } from "./api";
 import { buildDraft, copyEditsForStage, editsEmpty, editsEquivalent, emptyEdits, type Edits } from "./edits";
 import { sameJson } from "./format";
+import { PROJECT_SORTS, SESSION_SORTS, type ProjectSort, type SessionSort } from "./sort";
 
 export { buildDraft, editsEmpty, emptyEdits };
 export type { Edits };
@@ -31,9 +33,14 @@ export interface ApplyForm {
   mode: "auto" | "live" | "swap";
   backup_policy: ApplyOptions["backup_policy"];
   allow_warnings: boolean;
+  allow_busy: boolean;
   touch_session: boolean;
   verify_integrity: boolean;
   confirmation: string;
+}
+
+export interface ActivityState extends SessionActivity {
+  checked_at: number;
 }
 
 export type ApplyPhase =
@@ -59,9 +66,13 @@ export interface AppState {
   projectFilter: string | null;
   view: SessionView;
   collapsedProjects: string[];
+  listSort: SessionSort;
+  treeSessionSort: SessionSort;
+  treeProjectSort: ProjectSort;
   activeId: string | null;
   pendingSelect: string | null;
   manifest: SessionManifest | null;
+  activity: ActivityState | null;
   messages: MessageDetail[];
   windowStart: number;
   totalMessages: number;
@@ -94,6 +105,9 @@ export interface AppState {
 const PAGE = 60;
 const THEME_KEY = "recast-theme";
 const VIEW_KEY = "recast-session-view";
+const LIST_SORT_KEY = "recast-sort-list";
+const TREE_SESSION_SORT_KEY = "recast-sort-tree-sessions";
+const TREE_PROJECT_SORT_KEY = "recast-sort-tree-projects";
 
 function initialTheme(): Theme {
   try {
@@ -115,6 +129,24 @@ function initialView(): SessionView {
   return "tree";
 }
 
+function storedChoice<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved && (allowed as readonly string[]).includes(saved)) return saved as T;
+  } catch {
+    // storage may be unavailable; the default still works
+  }
+  return fallback;
+}
+
+function storeChoice(key: string, value: string): void {
+  try { localStorage.setItem(key, value); } catch { /* storage may be unavailable */ }
+}
+
+function forgetChoice(key: string): void {
+  try { localStorage.removeItem(key); } catch { /* storage may be unavailable */ }
+}
+
 function defaultApplyForm(branch: string): ApplyForm {
   return {
     message: "",
@@ -122,6 +154,7 @@ function defaultApplyForm(branch: string): ApplyForm {
     mode: "auto",
     backup_policy: "every-apply",
     allow_warnings: false,
+    allow_busy: false,
     touch_session: false,
     verify_integrity: true,
     confirmation: "",
@@ -130,6 +163,9 @@ function defaultApplyForm(branch: string): ApplyForm {
 
 const initialThemeValue = initialTheme();
 const initialViewValue = initialView();
+const initialListSort = storedChoice(LIST_SORT_KEY, SESSION_SORTS, "updated");
+const initialTreeSessionSort = storedChoice(TREE_SESSION_SORT_KEY, SESSION_SORTS, "updated");
+const initialTreeProjectSort = storedChoice(TREE_PROJECT_SORT_KEY, PROJECT_SORTS, "name");
 
 let state: AppState = {
   boot: null,
@@ -142,9 +178,13 @@ let state: AppState = {
   projectFilter: null,
   view: initialViewValue,
   collapsedProjects: [],
+  listSort: initialListSort,
+  treeSessionSort: initialTreeSessionSort,
+  treeProjectSort: initialTreeProjectSort,
   activeId: null,
   pendingSelect: null,
   manifest: null,
+  activity: null,
   messages: [],
   windowStart: 0,
   totalMessages: 0,
@@ -240,6 +280,7 @@ let requestSeq = 0;
 let validateSeq = 0;
 let validateTimer: number | null = null;
 let searchTimer: number | null = null;
+let activityTimer: number | null = null;
 let toastSeq = 0;
 
 function notify(kind: "ok" | "error" | "info", message: string, hint?: string): void {
@@ -322,16 +363,78 @@ async function loadHistory(sessionId: string): Promise<void> {
   }
 }
 
+function stopActivityWatch(): void {
+  if (activityTimer !== null) {
+    window.clearInterval(activityTimer);
+    activityTimer = null;
+  }
+}
+
+/**
+ * Activity is derived from OpenCode's busy/idle markers, not from a local
+ * guess. The poll only runs while the apply review is open, so an idle editor
+ * costs nothing.
+ */
+function applyActivity(data: SessionActivity): void {
+  const id = getState().activeId;
+  if (!id) return;
+  const patch: Partial<AppState> = {
+    activity: { ...data, checked_at: Date.now() },
+  };
+  const sessions = getState().sessions;
+  const index = sessions.findIndex((session) => session.id === id);
+  if (index >= 0 && sessions[index]!.busy !== data.busy) {
+    const next = [...sessions];
+    next[index] = { ...next[index]!, busy: data.busy };
+    patch.sessions = next;
+  }
+  if (!data.busy && getState().applyForm.allow_busy) {
+    patch.applyForm = { ...getState().applyForm, allow_busy: false };
+  }
+  setState(patch);
+}
+
+async function refreshActivity(): Promise<void> {
+  const id = getState().activeId;
+  if (!id) return;
+  try {
+    const data = await api<SessionActivity>(`/session/${id}/activity`);
+    if (getState().activeId !== id) return;
+    applyActivity(data);
+  } catch {
+    // Activity is advisory. A failed poll keeps the last known state.
+  }
+}
+
+function startActivityWatch(): void {
+  stopActivityWatch();
+  if (!getState().activeId) return;
+  activityTimer = window.setInterval(() => {
+    void refreshActivity();
+  }, 5000);
+}
+
 async function fetchWindow(sessionId: string, start: number, limit: number) {
   return api<{ messages: MessageDetail[]; total: number; offset: number }>(
     `/session/${sessionId}/messages?offset=${start}&limit=${limit}`,
   );
 }
 
+/** Keep the selected row visible when the layout or its ordering changes. */
+function revealActiveSession(): void {
+  window.requestAnimationFrame(() => {
+    document
+      .querySelector<HTMLElement>(".session-item[data-active], .tree-session[data-active]")
+      ?.scrollIntoView({ block: "nearest" });
+  });
+}
+
 async function loadSession(sessionId: string, keepEdits: boolean): Promise<void> {
   const sequence = ++requestSeq;
+  stopActivityWatch();
   setState({
     activeId: sessionId,
+    activity: null,
     loadingSession: true,
     sessionError: null,
     manifest: keepEdits ? getState().manifest : null,
@@ -340,6 +443,13 @@ async function loadSession(sessionId: string, keepEdits: boolean): Promise<void>
     totalMessages: keepEdits ? getState().totalMessages : 0,
     pendingSelect: null,
     apply: { phase: "closed" },
+    applyForm: {
+      ...getState().applyForm,
+      message: "",
+      confirmation: "",
+      allow_warnings: false,
+      allow_busy: false,
+    },
     focusMessage: null,
     lastSaved: null,
     ...(keepEdits ? {} : { edits: emptyEdits(), past: [], future: [], validation: null, tab: "changes" as const }),
@@ -353,6 +463,12 @@ async function loadSession(sessionId: string, keepEdits: boolean): Promise<void>
     if (sequence !== requestSeq) return;
     setState({
       manifest,
+      activity: {
+        busy: manifest.busy,
+        busy_since: manifest.busy_since,
+        other_busy_in_project: manifest.other_busy_in_project,
+        checked_at: Date.now(),
+      },
       messages: page.messages,
       windowStart: page.offset,
       totalMessages: page.total,
@@ -361,6 +477,8 @@ async function loadSession(sessionId: string, keepEdits: boolean): Promise<void>
     });
     document.title = `${manifest.session.title || manifest.session.slug} — Recast`;
     void loadHistory(sessionId);
+    revealActiveSession();
+    startActivityWatch();
     if (!keepEdits) {
       window.requestAnimationFrame(() => {
         const scroller = document.querySelector<HTMLElement>(".transcript");
@@ -509,6 +627,10 @@ export interface Actions {
   setQuery: (query: string) => void;
   setProjectFilter: (filter: string | null) => void;
   setView: (view: SessionView) => void;
+  setListSort: (sort: SessionSort) => void;
+  setTreeSessionSort: (sort: SessionSort) => void;
+  setTreeProjectSort: (sort: ProjectSort) => void;
+  resetSorts: () => void;
   toggleProject: (id: string) => void;
   setAllProjectsCollapsed: (collapsed: boolean) => void;
   selectSession: (id: string) => void;
@@ -518,6 +640,7 @@ export interface Actions {
   discardAndGoHome: () => void;
   reloadSession: (keepEdits: boolean) => Promise<void>;
   refreshHistory: () => Promise<void>;
+  refreshActivity: () => Promise<void>;
   loadEarlier: () => Promise<void>;
   loadLater: () => Promise<void>;
   jumpToMessage: (id: string) => Promise<void>;
@@ -579,6 +702,29 @@ export const actions: Actions = {
   setView: (view) => {
     try { localStorage.setItem(VIEW_KEY, view); } catch { /* storage may be unavailable */ }
     setState({ view });
+    revealActiveSession();
+  },
+
+  setListSort: (sort) => {
+    storeChoice(LIST_SORT_KEY, sort);
+    setState({ listSort: sort });
+  },
+
+  setTreeSessionSort: (sort) => {
+    storeChoice(TREE_SESSION_SORT_KEY, sort);
+    setState({ treeSessionSort: sort });
+  },
+
+  setTreeProjectSort: (sort) => {
+    storeChoice(TREE_PROJECT_SORT_KEY, sort);
+    setState({ treeProjectSort: sort });
+  },
+
+  resetSorts: () => {
+    forgetChoice(LIST_SORT_KEY);
+    forgetChoice(TREE_SESSION_SORT_KEY);
+    forgetChoice(TREE_PROJECT_SORT_KEY);
+    setState({ listSort: "updated", treeSessionSort: "updated", treeProjectSort: "name" });
   },
 
   toggleProject: (id) => {
@@ -616,9 +762,11 @@ export const actions: Actions = {
 
   goHome: () => {
     if (!editsEmpty(getState().edits)) return;
+    stopActivityWatch();
     setState({
       activeId: null,
       manifest: null,
+      activity: null,
       messages: [],
       windowStart: 0,
       totalMessages: 0,
@@ -647,6 +795,8 @@ export const actions: Actions = {
     const id = getState().activeId;
     if (id) await loadHistory(id);
   },
+
+  refreshActivity: refreshActivity,
 
   loadEarlier: async () => {
     const current = getState();
@@ -816,11 +966,30 @@ export const actions: Actions = {
     const total = current.validation?.diff.total ?? 0;
     setState({
       apply: { phase: "review" },
-      applyForm: { ...current.applyForm, message: current.applyForm.message || defaultCommitMessage(current, total) },
+      applyForm: {
+        ...current.applyForm,
+        message: current.applyForm.message || defaultCommitMessage(current, total),
+        allow_warnings: false,
+        allow_busy: false,
+        confirmation: "",
+      },
     });
+    void refreshActivity();
+    startActivityWatch();
   },
 
-  closeApply: () => setState({ apply: { phase: "closed" } }),
+  closeApply: () => {
+    startActivityWatch();
+    setState({
+      apply: { phase: "closed" },
+      applyForm: {
+        ...getState().applyForm,
+        allow_warnings: false,
+        allow_busy: false,
+        confirmation: "",
+      },
+    });
+  },
 
   apply: async () => {
     const current = getState();
@@ -828,6 +997,7 @@ export const actions: Actions = {
     const form = current.applyForm;
     const sessionId = current.activeId;
     const draft = buildDraft(current.edits);
+    stopActivityWatch();
     setState({ apply: { phase: "running", job: null } });
     try {
       const response = await api<{ job_id: string }>("/apply", {
@@ -841,6 +1011,7 @@ export const actions: Actions = {
             mode: form.mode,
             backup_policy: form.backup_policy,
             allow_warnings: form.allow_warnings,
+            allow_busy: form.allow_busy,
             touch_session: form.touch_session,
             verify_integrity: form.verify_integrity,
             confirmation: form.confirmation,
@@ -849,6 +1020,7 @@ export const actions: Actions = {
       });
       const job = await pollJob(response.job_id);
       if (job.state === "error") {
+        startActivityWatch();
         setState({ apply: { phase: "error", error: new ClientError(422, job.error ?? { message: "The write failed." }) } });
         return;
       }
@@ -860,7 +1032,7 @@ export const actions: Actions = {
         past: [],
         future: [],
         validation: null,
-        applyForm: { ...getState().applyForm, message: "", confirmation: "" },
+        applyForm: { ...getState().applyForm, message: "", confirmation: "", allow_busy: false },
       });
       await loadSession(sessionId, false);
       setState({ apply: { phase: "done", result }, lastSaved: result });
@@ -868,6 +1040,7 @@ export const actions: Actions = {
       const status = await api<ServerStatus>("/status");
       setState({ boot: status });
     } catch (error) {
+      startActivityWatch();
       setState({ apply: { phase: "error", error: error as Error } });
     }
   },

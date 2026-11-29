@@ -18,8 +18,10 @@ import type {
 import { SESSION_FIELD_MAP } from "../shared/fields";
 import {
   computeBaseHashCached,
+  countBusySessionsInProject,
   getProjectRow,
   hasColumn,
+  isSessionBusy,
   mapProject,
   mapSession,
   openRead,
@@ -780,19 +782,30 @@ export function planDraft(input: PlanInput): Plan {
   issues.push(...validateProjectValues(projectAfter, directoriesAfter, sessionCount));
   issues.push(...validateInstructions(instructionsAfter));
 
-  const busy =
-    sessionBefore.time_busy !== null &&
-    (sessionBefore.time_idle === null || sessionBefore.time_busy > sessionBefore.time_idle) &&
-    Date.now() - sessionBefore.time_updated < 120_000;
-  if (busy) {
-    issues.push(makeIssue("session.busy", "warning", "session.time_busy", "This session looks active", "OpenCode marked it busy and wrote to it in the last two minutes. A write now can race the running turn.", "Wait for the turn to finish, or confirm that you accept the race.", "apply"));
-  }
+  const busy = isSessionBusy(sessionBefore);
   if (conflict) {
     issues.push(makeIssue("base.conflict", "error", "session", "The session changed on disk since you loaded it", "Another process wrote to this session after it was opened here. Recast refuses to overwrite those changes silently.", "Reload the session and re-apply your staged edits, or discard them.", "apply"));
   }
 
   // ---- diff ---------------------------------------------------------------
   const diff = buildDiff(ops);
+
+  const projectLevelChange =
+    diff.project.length > 0 || diff.directories_added.length > 0 || diff.directories_removed.length > 0;
+  if (projectLevelChange) {
+    const otherBusy = countBusySessionsInProject(sessionAfter.project_id, sessionId);
+    if (otherBusy > 0) {
+      issues.push(makeIssue(
+        "project.busy",
+        "warning",
+        "project",
+        `${otherBusy} other session${otherBusy === 1 ? " is" : "s are"} working in this project`,
+        "Project and folder changes apply to every session in the project, including turns that are still running.",
+        "Wait for those turns to finish, or acknowledge the warning to write anyway.",
+        "apply",
+      ));
+    }
+  }
 
   return {
     ops,

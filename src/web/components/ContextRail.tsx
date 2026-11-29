@@ -23,6 +23,7 @@ export function ContextRail() {
   );
   const latestBackup = useAppState((state) => state.boot?.health.latest_backup ?? null);
   const opencodeRunning = useAppState((state) => state.boot?.health.opencode_running ?? false);
+  const activity = useAppState((state) => state.activity);
   const branch = useAppState((state) => state.applyForm.branch);
   const actions = useActions();
 
@@ -105,7 +106,9 @@ export function ContextRail() {
       <section className="context-section">
         <h2 className="context-title">Safety</h2>
         <p className="context-quiet">
-          OpenCode is {opencodeRunning ? "running; writes use a live patch" : "closed; file swap is available"}.
+          {activity?.busy ?? manifest.busy
+            ? "OpenCode is working on this session. Writes are held until the turn finishes."
+            : `OpenCode is ${opencodeRunning ? "running; writes use a live patch" : "closed; file swap is available"}.`}
         </p>
         <button className="context-link" onClick={() => actions.setBackupsOpen(true)}>
           {latestBackup

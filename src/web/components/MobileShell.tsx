@@ -126,6 +126,12 @@ function MobileHome() {
               <span className="session-dot" aria-hidden="true">·</span>
               <span>{formatCount(session.message_count)} {session.message_count === 1 ? "message" : "messages"}</span>
               {session.cost > 0 && <span>{formatCost(session.cost)}</span>}
+              {session.busy && (
+                <span className="live-state" title="OpenCode is working on this session">
+                  <span className="pulse" />
+                  working
+                </span>
+              )}
             </span>
             <span className="mobile-session-arrow"><Icon name="chevron-right" size={15} /></span>
           </button>
@@ -142,6 +148,7 @@ function MobileHome() {
 
 function MobileSessionBar() {
   const manifest = useAppState((state) => state.manifest)!;
+  const activity = useAppState((state) => state.activity);
   const titleEdit = useAppState((state) =>
     Object.prototype.hasOwnProperty.call(state.edits.session, "title")
       ? (state.edits.session.title as string | null)
@@ -211,6 +218,15 @@ function MobileSessionBar() {
         <span>{projectLabel(manifest.project.name, manifest.project.worktree)}</span>
         <span aria-hidden="true">·</span>
         <span>{formatCount(manifest.counts.messages)} messages</span>
+        {(activity?.busy ?? manifest.busy) && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="live-state" title="OpenCode is working on this session">
+              <span className="pulse" />
+              working
+            </span>
+          </>
+        )}
       </div>
 
       {confirmBack && (

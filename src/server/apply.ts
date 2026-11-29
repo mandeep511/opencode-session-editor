@@ -13,6 +13,7 @@ import {
   computeBaseHashCurrent,
   getDbContext,
   inspectSchema,
+  isSessionBusy,
   openRead,
   openWrite,
   quickCheck,
@@ -60,7 +61,7 @@ export async function applyDraft(request: ApplyRequest, deps: ApplyDeps): Promis
 
   deps.onStage?.("checking schema", 4);
   preflightDatabase();
-  requireSession(request.sessionId);
+  assertWritableSession(requireSession(request.sessionId), options);
   deps.onStage?.("planning changes", 10);
 
   let plan: Plan;
@@ -107,7 +108,7 @@ export async function restoreCommit(input: {
   const branch = normalizeBranch(input.branch, deps.config);
   assertSessionId(input.sessionId);
   preflightDatabase();
-  requireSession(input.sessionId);
+  assertWritableSession(requireSession(input.sessionId), options);
 
   const target = getCommit(input.commitId);
   if (!target || target.session_id !== input.sessionId) {
@@ -274,6 +275,7 @@ async function commitOps(input: CommitOpsInput): Promise<ApplyResult> {
     rows: rowsWritten,
     changes: diff.total,
     backup: backup?.id ?? null,
+    busy_override: options.allow_busy,
   });
 
   const running = opencodeRunning();
@@ -324,10 +326,25 @@ function normalizeOptions(options: ApplyOptions | undefined): ApplyOptions {
     mode: options?.mode ?? "auto",
     backup_policy: options?.backup_policy ?? "every-apply",
     allow_warnings: Boolean(options?.allow_warnings),
+    allow_busy: Boolean(options?.allow_busy),
     touch_session: Boolean(options?.touch_session),
     verify_integrity: options?.verify_integrity ?? true,
     confirmation: options?.confirmation ?? "",
   };
+}
+
+/**
+ * A live turn owns the session's rows while it runs. Recast refuses the race by
+ * default; the client has to send an explicit acknowledgement to override it,
+ * and even then the snapshot and inverse commit are the recovery path.
+ */
+function assertWritableSession(raw: Record<string, unknown>, options: ApplyOptions): void {
+  if (!isSessionBusy(raw) || options.allow_busy) return;
+  throw new AppError("SESSION_BUSY", "This session is in the middle of a turn, so Recast held the write.", {
+    status: 409,
+    hint: "Wait for OpenCode to finish, then check the session again. Nothing was written. If the busy marker is stale, use the explicit write-anyway acknowledgement.",
+    details: { time_busy: raw.time_busy ?? null, time_idle: raw.time_idle ?? null },
+  });
 }
 
 function normalizeBranch(branch: string | undefined, config: RecastConfig): string {

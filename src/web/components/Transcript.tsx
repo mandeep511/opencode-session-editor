@@ -129,6 +129,7 @@ export function Transcript({ variant = "desktop" }: { variant?: "desktop" | "mob
 
 function SessionHeader() {
   const manifest = useAppState((state) => state.manifest)!;
+  const activity = useAppState((state) => state.activity);
   const titleEdit = useAppState((state) =>
     Object.prototype.hasOwnProperty.call(state.edits.session, "title")
       ? (state.edits.session.title as string | null)
@@ -262,6 +263,15 @@ function SessionHeader() {
             <Icon name="database" size={14} />
             {formatCost(session.cost)}
           </span>
+          {(activity?.busy ?? manifest.busy) && (
+            <span
+              className="meta-item plain live-chip"
+              title="OpenCode is working on this session; writes are held until the turn finishes."
+            >
+              <span className="pulse" />
+              working
+            </span>
+          )}
         </div>
       </div>
     </header>
@@ -484,6 +494,7 @@ function AssistantContent({ message, draft }: { message: MessageDetail; draft: D
 function PartView({ message, part, index }: { message: MessageDetail; part: DraftPart | Part; index: number }) {
   const actions = useActions();
   const [editing, setEditing] = useState(false);
+  const [reasoningOpen, setReasoningOpen] = useState(false);
   const partData = asObject(part.data);
 
   if (part.type === "text") {
@@ -516,7 +527,11 @@ function PartView({ message, part, index }: { message: MessageDetail; part: Draf
 
   if (part.type === "reasoning") {
     return (
-      <details className="part part-reasoning">
+      <details
+        className="part part-reasoning"
+        open={reasoningOpen}
+        onToggle={(event) => setReasoningOpen(event.currentTarget.open)}
+      >
         <summary>
           <span className="reasoning-label"><Icon name="spark" size={14} /> Reasoning</span>
           <span className="reasoning-meta">
@@ -524,7 +539,11 @@ function PartView({ message, part, index }: { message: MessageDetail; part: Draf
           </span>
           <button
             className="icon-btn"
-            onClick={(event) => { event.preventDefault(); setEditing(true); }}
+            onClick={(event) => {
+              event.preventDefault();
+              setReasoningOpen(true);
+              setEditing(true);
+            }}
             aria-label="Edit reasoning"
             title="Edit reasoning"
           >
@@ -595,6 +614,7 @@ function ToolPart({
   setEditing: (value: boolean) => void;
 }) {
   const actions = useActions();
+  const [open, setOpen] = useState(false);
   const data = asObject(part.data);
   const state = asObject(data.state);
   const status = typeof state.status === "string" ? state.status : "unknown";
@@ -603,7 +623,12 @@ function ToolPart({
   const duration = toolDuration(part);
 
   return (
-    <details className="tool" data-status={status}>
+    <details
+      className="tool"
+      data-status={status}
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary className="tool-head">
         <span className="tool-icon"><Icon name="wrench" size={14} /></span>
         <span className="tool-name">{name}</span>
@@ -612,7 +637,11 @@ function ToolPart({
         <span className="tool-input-preview">{truncate(JSON.stringify(state.input ?? {}), 70)}</span>
         <button
           className="icon-btn"
-          onClick={(event) => { event.preventDefault(); setEditing(!editing); }}
+          onClick={(event) => {
+            event.preventDefault();
+            if (!editing) setOpen(true);
+            setEditing(!editing);
+          }}
           aria-label="Edit tool call JSON"
           title="Edit tool call JSON"
         >
@@ -782,6 +811,13 @@ export function TextEditor({
 }) {
   const [draft, setDraft] = useState(value);
 
+  const fit = (element: HTMLTextAreaElement): void => {
+    element.style.height = "auto";
+    // A 12k-character reasoning block should not push the transcript off the
+    // screen. Past this point the editor scrolls inside its own box.
+    element.style.height = `${Math.min(element.scrollHeight + 2, 420)}px`;
+  };
+
   return (
     <div className="editor">
       <textarea
@@ -790,14 +826,10 @@ export function TextEditor({
         value={draft}
         rows={minRows}
         aria-label={label}
-        onFocus={(event) => {
-          event.currentTarget.style.height = "auto";
-          event.currentTarget.style.height = `${event.currentTarget.scrollHeight + 2}px`;
-        }}
+        onFocus={(event) => fit(event.currentTarget)}
         onChange={(event) => {
           setDraft(event.target.value);
-          event.target.style.height = "auto";
-          event.target.style.height = `${event.target.scrollHeight + 2}px`;
+          fit(event.target);
         }}
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === "Enter") onSave(draft);

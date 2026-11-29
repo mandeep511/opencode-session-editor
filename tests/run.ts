@@ -121,6 +121,96 @@ async function runTests(base: string, child: ChildProcess): Promise<void> {
   check("cached hash detects an external write", externalValidate.body.conflict === true, externalValidate.body);
   writeValue("UPDATE session_v2 SET title = ? WHERE id = ?", childManifest.session.title, "ses_demoChild03");
 
+  // ---- activity gate ------------------------------------------------------
+  // OpenCode marks a turn with time_busy and clears it with time_idle. A live
+  // turn must be visible before the Apply dialog and refused by the server.
+  const idleActivity = (await api("/session/ses_demoChild03/activity")).body;
+  check("idle session reports idle activity", idleActivity.busy === false, idleActivity);
+
+  const busyAt = Date.now();
+  writeValue("UPDATE session_v2 SET time_busy = ?, time_idle = ? WHERE id = ?", busyAt, busyAt - 5_000, "ses_demoChild03");
+  const busyActivity = (await api("/session/ses_demoChild03/activity")).body;
+  check("busy session reports activity", busyActivity.busy === true && busyActivity.busy_since === busyAt, busyActivity);
+
+  const busyManifest = (await api("/session/ses_demoChild03")).body;
+  check("manifest carries the busy marker", busyManifest.busy === true && busyManifest.busy_since === busyAt, busyManifest.busy);
+  const busyList = (await api("/sessions?q=")).body.sessions;
+  check(
+    "session list marks the busy row",
+    busyList.find((session: any) => session.id === "ses_demoChild03")?.busy === true,
+    busyList,
+  );
+
+  const busyTitleDraft = {
+    session: { title: "Busy override title" },
+    messages: [],
+    deleted_message_ids: [],
+  };
+  const refused = await api("/apply", {
+    method: "POST",
+    body: JSON.stringify({
+      session_id: "ses_demoChild03",
+      base_hash: busyManifest.base_hash,
+      message: "Should be refused",
+      branch: "main",
+      draft: busyTitleDraft,
+      options: { allow_warnings: true },
+    }),
+  });
+  const refusedJob = refused.status === 202 ? await pollJob(api, refused.body.job_id) : refused;
+  check(
+    "apply is refused while the session is busy",
+    refusedJob.state === "error" && refusedJob.error?.code === "SESSION_BUSY",
+    refusedJob,
+  );
+
+  const overrideApply = await applyJob(api, {
+    session_id: "ses_demoChild03",
+    base_hash: busyManifest.base_hash,
+    message: "Deliberate write during a busy marker",
+    branch: "main",
+    draft: busyTitleDraft,
+    options: { allow_warnings: true, allow_busy: true },
+  });
+  check("explicit busy override writes", overrideApply.commit?.id?.startsWith("c_"), overrideApply);
+  check(
+    "busy override changed the title",
+    readValue("SELECT title FROM session_v2 WHERE id = ?", "ses_demoChild03") === "Busy override title",
+  );
+
+  writeValue("UPDATE session_v2 SET time_idle = ? WHERE id = ?", Date.now() + 1_000, "ses_demoChild03");
+  check(
+    "activity returns to idle",
+    (await api("/session/ses_demoChild03/activity")).body.busy === false,
+  );
+
+  // A project-level edit touches every session, so a busy sibling deserves a
+  // warning even when the edited session itself is idle.
+  writeValue("UPDATE session_v2 SET time_busy = ?, time_idle = ? WHERE id = ?", Date.now(), Date.now() - 5_000, "ses_demoRelease01");
+  const siblingManifest = (await api("/session/ses_demoChild03")).body;
+  const projectValidate = await api("/validate", {
+    method: "POST",
+    body: JSON.stringify({
+      session_id: "ses_demoChild03",
+      base_hash: siblingManifest.base_hash,
+      draft: { session: {}, project: { name: "Release notes (edited)" }, messages: [], deleted_message_ids: [] },
+    }),
+  });
+  check(
+    "project edit warns about a busy sibling",
+    projectValidate.body.issues.some((issue: any) => issue.id === "project.busy" && issue.severity === "warning"),
+    projectValidate.body.issues,
+  );
+  check(
+    "project activity counts the busy sibling",
+    (await api("/session/ses_demoChild03/activity")).body.other_busy_in_project === 1,
+  );
+  writeValue("UPDATE session_v2 SET time_idle = ? WHERE id = ?", Date.now() + 1_000, "ses_demoRelease01");
+  // The busy markers are part of the session hash, so refresh the reference
+  // manifest after clearing them.
+  manifest = (await api("/session/ses_demoRelease01")).body;
+  check("cleared busy marker is reflected in the manifest", manifest.busy === false, manifest.busy);
+
   const badValidate = await api("/validate", {
     method: "POST",
     body: JSON.stringify({

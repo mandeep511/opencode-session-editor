@@ -35,7 +35,7 @@ import {
   readMessagesPage,
   readMessageOffset,
 } from "./db";
-import { buildManifest, validateDraft } from "./session";
+import { buildManifest, readSessionActivity, validateDraft } from "./session";
 import { draftSchema } from "./draft";
 import { applyDraft, restoreCommit } from "./apply";
 import { startApplyJob, getJob, activeJobId } from "./jobs";
@@ -71,6 +71,7 @@ const applyOptionsSchema = z.object({
   mode: z.enum(["auto", "live", "swap"]).optional(),
   backup_policy: z.enum(["every-apply", "daily", "destructive", "never"]).optional(),
   allow_warnings: z.boolean().optional(),
+  allow_busy: z.boolean().optional(),
   touch_session: z.boolean().optional(),
   verify_integrity: z.boolean().optional(),
   confirmation: z.string().max(40).optional(),
@@ -159,6 +160,10 @@ export function createApi(ctx: ApiContext): express.Router {
     res.json(buildManifest(requireSessionId(req.params.id), ctx.config.default_branch));
   }));
 
+  router.get("/session/:id/activity", asyncHandler(async (req, res) => {
+    res.json(readSessionActivity(requireSessionId(req.params.id)));
+  }));
+
   router.get("/session/:id/messages", asyncHandler(async (req, res) => {
     const sessionId = requireSessionId(req.params.id);
     const offset = clampInt(req.query.offset, 0, 0, 200_000);
@@ -203,6 +208,7 @@ export function createApi(ctx: ApiContext): express.Router {
       mode: body.options?.mode ?? "auto",
       backup_policy: body.options?.backup_policy ?? ctx.config.backup_policy,
       allow_warnings: Boolean(body.options?.allow_warnings),
+      allow_busy: Boolean(body.options?.allow_busy),
       touch_session: Boolean(body.options?.touch_session),
       verify_integrity: body.options?.verify_integrity ?? true,
       confirmation: body.options?.confirmation ?? "",
@@ -281,6 +287,7 @@ export function createApi(ctx: ApiContext): express.Router {
           mode: body.options?.mode ?? "auto",
           backup_policy: body.options?.backup_policy ?? ctx.config.backup_policy,
           allow_warnings: true,
+          allow_busy: Boolean(body.options?.allow_busy),
           touch_session: false,
           verify_integrity: body.options?.verify_integrity ?? true,
           confirmation: body.options?.confirmation ?? "",

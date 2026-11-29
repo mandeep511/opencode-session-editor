@@ -39,6 +39,7 @@ export type IconName =
   | "layers"
   | "list"
   | "tree"
+  | "sort"
   | "more";
 
 const PATHS: Record<IconName, string[]> = {
@@ -80,6 +81,7 @@ const PATHS: Record<IconName, string[]> = {
   layers: ["m12 3 9 5-9 5-9-5 9-5Z", "m3 13 9 5 9-5", "m3 17 9 5 9-5"],
   list: ["M4 6h.01", "M4 12h.01", "M4 18h.01", "M9 6h11", "M9 12h11", "M9 18h11"],
   tree: ["M3 11h5v4H3z", "M13 4h8v4h-8z", "M13 16h8v4h-8z", "M8 13h2.5V6H13", "M10.5 13v5H13"],
+  sort: ["M7 4v15", "m4 16 3 3 3-3", "M17 20V5", "m14 8 3-3 3 3"],
   more: ["M5 12h.01", "M12 12h.01", "M19 12h.01"],
 };
 

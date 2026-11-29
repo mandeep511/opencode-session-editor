@@ -348,6 +348,29 @@ export function requireSession(sessionId: string): Record<string, unknown> {
   return row;
 }
 
+/**
+ * OpenCode writes `time_busy` when a turn starts and `time_idle` when it
+ * finishes. A session is mid-turn while the busy marker is newer than the idle
+ * marker. No recency window is applied: a stale marker is exactly the case the
+ * explicit "write anyway" acknowledgement exists for.
+ */
+export function isSessionBusy(row: { time_busy?: unknown; time_idle?: unknown }): boolean {
+  const busy = Number(row.time_busy ?? 0);
+  const idle = Number(row.time_idle ?? 0);
+  return busy > 0 && busy > idle;
+}
+
+export function countBusySessionsInProject(projectId: string, exceptSessionId?: string): number {
+  const row = prepareRead(
+    `SELECT COUNT(*) AS c FROM session_v2
+      WHERE project_id = @project
+        AND (@id IS NULL OR id <> @id)
+        AND time_busy IS NOT NULL
+        AND time_busy > COALESCE(time_idle, 0)`,
+  ).get({ project: projectId, id: exceptSessionId ?? null }) as { c: number };
+  return row.c;
+}
+
 export function getProjectRow(projectId: string): Record<string, unknown> | undefined {
   const db = openRead();
   return db.prepare("SELECT * FROM project WHERE id = ?").get(projectId) as Record<string, unknown> | undefined;
@@ -618,6 +641,7 @@ export function listSessions(query: string, limit = 400): SessionListItem[] {
     .prepare(
       `SELECT s.id, s.title, s.slug, s.directory, s.project_id, s.parent_id,
               s.cost, s.time_created, s.time_updated, s.time_archived, s.agent, s.model,
+              s.time_busy, s.time_idle,
               p.name AS project_name, p.worktree AS project_worktree,
               (SELECT COUNT(*) FROM session_message m WHERE m.session_id = s.id) AS message_count
          FROM session_v2 s
@@ -643,6 +667,7 @@ export function listSessions(query: string, limit = 400): SessionListItem[] {
     time_archived: (row.time_archived as number | null) ?? null,
     agent: (row.agent as string | null) ?? null,
     model: row.model ? safeParse(row.model) : null,
+    busy: isSessionBusy(row),
   }));
 }
 

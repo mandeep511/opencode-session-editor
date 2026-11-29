@@ -171,8 +171,18 @@ export interface SessionManifest {
   head: CommitSummary | null;
   issues: Issue[];
   parsed_errors: string[];
+  /** True while OpenCode marks the session as mid-turn. */
+  busy: boolean;
+  busy_since: number | null;
+  other_busy_in_project: number;
   /** Raw text for session JSON columns that failed to parse, keyed by column. */
   session_raw: Record<string, string>;
+}
+
+export interface SessionActivity {
+  busy: boolean;
+  busy_since: number | null;
+  other_busy_in_project: number;
 }
 
 export interface DraftPart {
@@ -257,6 +267,7 @@ export interface ApplyOptions {
   mode: "auto" | ApplyMode;
   backup_policy: BackupPolicy;
   allow_warnings: boolean;
+  allow_busy: boolean;
   touch_session: boolean;
   verify_integrity: boolean;
   confirmation: string;
@@ -357,6 +368,7 @@ export interface SessionListItem {
   time_archived: number | null;
   agent: string | null;
   model: Json | null;
+  busy: boolean;
 }
 
 export interface ApplyResult {

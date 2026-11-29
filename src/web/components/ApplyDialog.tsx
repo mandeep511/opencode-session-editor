@@ -1,15 +1,18 @@
 import { useState } from "react";
 import { useActions, useAppState } from "../store";
 import { Icon } from "../icons";
-import { formatBytes, formatCount, formatDateTime, shortHash, summarizeValue, truncate, fileName } from "../format";
+import { formatBytes, formatCount, formatDateTime, relativeTime, shortHash, summarizeValue, truncate, fileName } from "../format";
 import { errorHint, errorMessage } from "../api";
 import type { DiffSummary, Issue } from "../../shared/types";
 
 export function ApplyDialog() {
   const applyState = useAppState((state) => state.apply);
   const validation = useAppState((state) => state.validation);
+  const manifest = useAppState((state) => state.manifest);
+  const activity = useAppState((state) => state.activity);
   const boot = useAppState((state) => state.boot)!;
   const form = useAppState((state) => state.applyForm);
+  const validating = useAppState((state) => state.validating);
   const actions = useActions();
   const [restartConfirm, setRestartConfirm] = useState(false);
   const [undoConfirm, setUndoConfirm] = useState(false);
@@ -22,9 +25,18 @@ export function ApplyDialog() {
   const warnings = issues.filter((issue) => issue.severity === "warning");
   const destructive = (diff?.messages_deleted.length ?? 0) > 0;
   const needsConfirmation = destructive || form.mode === "swap";
+  const busy = activity?.busy ?? manifest?.busy ?? false;
+  const busySince = activity?.busy_since ?? manifest?.busy_since ?? null;
+  const otherBusy = activity?.other_busy_in_project ?? manifest?.other_busy_in_project ?? 0;
+  const projectLevelChange =
+    (diff?.project.length ?? 0) > 0 ||
+    (diff?.directories_added.length ?? 0) > 0 ||
+    (diff?.directories_removed.length ?? 0) > 0;
   const canApply =
     errors.length === 0 &&
     (warnings.length === 0 || form.allow_warnings) &&
+    (!busy || form.allow_busy) &&
+    !validating &&
     (!needsConfirmation || form.confirmation.trim() === "APPLY");
   const preview = previewItems(diff);
 
@@ -60,6 +72,56 @@ export function ApplyDialog() {
                 <span>{boot.health.opencode_running ? "OpenCode open" : "OpenCode closed"}</span>
               </div>
 
+              <div className="apply-activity" data-busy={busy || undefined}>
+                <div className="apply-activity-head">
+                  <span className="pulse" data-tone={busy ? undefined : "idle"} />
+                  <strong>{busy ? "This session is working" : "Session is idle"}</strong>
+                  <span className="apply-activity-time">
+                    {busy && busySince
+                      ? `since ${formatDateTime(busySince)}`
+                      : activity
+                        ? `checked ${relativeTime(activity.checked_at)}`
+                        : ""}
+                  </span>
+                </div>
+                {busy ? (
+                  <>
+                    <p>
+                      OpenCode is mid-turn. A write now can be overwritten when the turn saves its next part.
+                      Recast holds the write until the session is idle.
+                    </p>
+                    <div className="apply-activity-row">
+                      <button type="button" className="btn btn-small btn-quiet" onClick={() => void actions.refreshActivity()}>
+                        Check again
+                      </button>
+                      <span>Rechecked every 5 seconds while this panel is open.</span>
+                    </div>
+                    <label className="check-row">
+                      <input
+                        type="checkbox"
+                        checked={form.allow_busy}
+                        onChange={(event) => actions.setApplyForm({ allow_busy: event.target.checked })}
+                      />
+                      <span>Write anyway. I understand the running turn may overwrite this.</span>
+                    </label>
+                  </>
+                ) : (
+                  <p>No turn is writing to this session. The change can land as a normal live patch.</p>
+                )}
+                {otherBusy > 0 && projectLevelChange && (
+                  <p className="apply-activity-note">
+                    {otherBusy} other session{otherBusy === 1 ? " is" : "s are"} working in this project. Project
+                    fields and folders affect every session here.
+                  </p>
+                )}
+                {busy && !boot.health.opencode_running && (
+                  <p className="apply-activity-note">
+                    OpenCode is not running, so this marker may be stale. Restart OpenCode, or use the override if
+                    you are certain no turn is writing.
+                  </p>
+                )}
+              </div>
+
               {errors.length > 0 && (
                 <div className="apply-blockers compact">
                   <Icon name="alert" size={15} />
@@ -67,6 +129,23 @@ export function ApplyDialog() {
                     <strong>{errors.length} blocking issue{errors.length === 1 ? "" : "s"}</strong>
                     <p>{truncate(errors[0]!.title, 90)}. Fix these in Checks before writing.</p>
                   </div>
+                </div>
+              )}
+
+              {validation?.conflict && (
+                <div className="apply-conflict-actions">
+                  <button className="btn btn-small" onClick={() => void actions.reloadSession(true)}>
+                    Reload and keep edits
+                  </button>
+                  <button
+                    className="btn btn-small btn-quiet"
+                    onClick={() => {
+                      actions.closeApply();
+                      void actions.reloadSession(false);
+                    }}
+                  >
+                    Discard edits
+                  </button>
                 </div>
               )}
 
@@ -258,7 +337,13 @@ export function ApplyDialog() {
               <span className="dialog-note">The previous state is kept in Snapshots and in the commit's inverse.</span>
               <button className="btn" onClick={actions.closeApply}>Cancel</button>
               <button className="btn btn-primary" onClick={() => void actions.apply()} disabled={!canApply}>
-                Apply {formatCount(diff?.total ?? 0)} {diff?.total === 1 ? "change" : "changes"}
+                {busy && !form.allow_busy
+                  ? "Waiting for session"
+                  : validating
+                    ? "Checking changes"
+                    : busy
+                      ? `Apply anyway · ${formatCount(diff?.total ?? 0)}`
+                      : `Apply ${formatCount(diff?.total ?? 0)} ${diff?.total === 1 ? "change" : "changes"}`}
               </button>
             </div>
           </>
@@ -435,11 +520,20 @@ function ErrorView({ onBack, onReload }: { onBack: () => void; onReload: () => v
   const issues = (details as { issues?: Issue[] } | undefined)?.issues ?? [];
   const conflict = code === "CONFLICT" || code === "RESTORE_CONFLICT";
   const warningGate = code === "WARNINGS_UNREVIEWED";
+  const busyGate = code === "SESSION_BUSY";
 
   return (
     <div className="apply-error">
       <div className="error-mark"><Icon name="alert" size={22} /></div>
-      <h2 id="apply-title">{conflict ? "The session changed on disk" : warningGate ? "Review the warnings first" : "The write did not complete"}</h2>
+      <h2 id="apply-title">
+        {busyGate
+          ? "The session started a turn"
+          : conflict
+            ? "The session changed on disk"
+            : warningGate
+              ? "Review the warnings first"
+              : "The write did not complete"}
+      </h2>
       <p>{errorMessage(error)}</p>
       {errorHint(error) && <p className="muted">{errorHint(error)}</p>}
       {issues.length > 0 && (

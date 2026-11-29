@@ -3,12 +3,15 @@ import type { SessionListItem } from "../../shared/types";
 import { useActions, useAppState, useHasEdits } from "../store";
 import { Icon } from "../icons";
 import { formatCount, formatCost, projectLabel, relativeTime } from "../format";
+import { sortProjects, sortSessions } from "../sort";
 import { Dropdown } from "./Dropdown";
+import { SortMenu } from "./SortMenu";
 
 interface ProjectGroup {
   id: string;
   label: string;
   path: string;
+  updated: number;
   sessions: SessionListItem[];
 }
 
@@ -21,6 +24,9 @@ export function Sidebar() {
   const projectFilter = useAppState((state) => state.projectFilter);
   const view = useAppState((state) => state.view);
   const collapsedProjects = useAppState((state) => state.collapsedProjects);
+  const listSort = useAppState((state) => state.listSort);
+  const treeSessionSort = useAppState((state) => state.treeSessionSort);
+  const treeProjectSort = useAppState((state) => state.treeProjectSort);
   const activeId = useAppState((state) => state.activeId);
   const loading = useAppState((state) => state.sessionsLoading);
   const dbPath = useAppState((state) => state.boot?.health.db_path ?? "");
@@ -33,9 +39,10 @@ export function Sidebar() {
     [sessions, projectFilter],
   );
   const archived = useMemo(() => visible.filter((session) => session.time_archived).length, [visible]);
+  const ordered = useMemo(() => sortSessions(visible, listSort), [visible, listSort]);
 
-  // Sessions arrive newest first, so first-seen order is recency order for both
-  // the flat list and the project folders.
+  // Sessions arrive newest first, so the first row of a project is also its
+  // most recent activity, whatever order the rows end up in.
   const groups = useMemo(() => {
     const byProject = new Map<string, ProjectGroup>();
     for (const session of visible) {
@@ -48,14 +55,26 @@ export function Sidebar() {
         id: session.project_id,
         label: projectLabel(session.project_name, session.project_worktree),
         path: session.project_worktree,
+        updated: session.time_updated,
         sessions: [session],
       });
     }
-    return [...byProject.values()];
-  }, [visible]);
+    return sortProjects(
+      [...byProject.values()].map((group) => ({
+        ...group,
+        sessions: sortSessions(group.sessions, treeSessionSort),
+      })),
+      treeProjectSort,
+    );
+  }, [visible, treeSessionSort, treeProjectSort]);
 
   const collapsed = useMemo(() => new Set(collapsedProjects), [collapsedProjects]);
   const expanded = useMemo(() => new Set(expandedGroups), [expandedGroups]);
+  const busyProjects = useMemo(() => {
+    const ids = new Set<string>();
+    for (const session of visible) if (session.busy) ids.add(session.project_id);
+    return ids;
+  }, [visible]);
   const activeProjectId = useMemo(
     () => visible.find((session) => session.id === activeId)?.project_id ?? null,
     [visible, activeId],
@@ -89,7 +108,10 @@ export function Sidebar() {
       <div className="rail-head">
         <div className="rail-title-row">
           <h2 className="rail-title">Sessions</h2>
-          <span className="rail-count">{formatCount(sessions.length)}</span>
+          <div className="rail-title-actions">
+            <span className="rail-count">{formatCount(query || projectFilter ? visible.length : sessions.length)}</span>
+            <SortMenu />
+          </div>
         </div>
         <label className="search-field">
           <Icon name="search" size={15} />
@@ -102,7 +124,7 @@ export function Sidebar() {
                 actions.setQuery("");
               }
             }}
-            placeholder="Search title, slug, folder"
+            placeholder="Search title, folder, project"
             aria-label="Search sessions"
             spellCheck={false}
           />
@@ -187,6 +209,12 @@ export function Sidebar() {
                       <Icon name="chevron-right" size={12} className="tree-chevron" />
                       <Icon name="folder" size={14} className="tree-folder" />
                       <span className="tree-project-name">{group.label}</span>
+                      {!open && busyProjects.has(group.id) && (
+                        <>
+                          <span className="pulse" data-tone="live" aria-hidden="true" />
+                          <span className="sr-only">working session inside</span>
+                        </>
+                      )}
                       <span className="tree-count">{formatCount(group.sessions.length)}</span>
                     </button>
                     {open && (
@@ -203,6 +231,12 @@ export function Sidebar() {
                               title={`${session.title || "Untitled session"} · ${group.path} · ${relativeTime(session.time_updated)}`}
                             >
                               <span className="tree-session-title">{session.title || "Untitled session"}</span>
+                              {session.busy && (
+                                <>
+                                  <span className="pulse" data-tone="live" aria-hidden="true" />
+                                  <span className="sr-only">working</span>
+                                </>
+                              )}
                               {session.id === activeId && hasEdits && (
                                 <span className="stage-dot" aria-label="Staged changes" />
                               )}
@@ -237,7 +271,7 @@ export function Sidebar() {
           </>
         ) : (
           <ul className="session-list">
-            {visible.map((session) => {
+            {ordered.map((session) => {
               const active = session.id === activeId;
               return (
                 <li key={session.id}>
@@ -258,6 +292,12 @@ export function Sidebar() {
                         </span>
                         <span className="session-dot" aria-hidden="true">·</span>
                         <span>{relativeTime(session.time_updated)}</span>
+                        {session.busy && (
+                          <span className="live-state" title="OpenCode is working on this session">
+                            <span className="pulse" />
+                            working
+                          </span>
+                        )}
                       </span>
                     </span>
                     <span className="session-side">

@@ -225,9 +225,6 @@ export function validateSessionValues(
       add([`session.${key}.invalid`, "error", `session.${key}`, `${label} is not a valid timestamp`, "Use milliseconds since the Unix epoch, or null.", "Clear the value or enter a timestamp."]);
     }
   }
-  if (session.time_busy !== null && session.time_idle !== null && session.time_busy > session.time_idle) {
-    add(["session.busy.stale", "warning", "session.time_busy", "Busy marker is newer than the last idle marker", "OpenCode may think a turn is still running. Clearing the busy marker usually fixes a stuck session.", "Clear Busy since."]);
-  }
 
   return issues;
 }

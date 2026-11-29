@@ -66,14 +66,16 @@ export function Menu({
     setOpen(true);
     attach();
     window.requestAnimationFrame(() => {
-      popRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+      popRef.current?.querySelector<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')?.focus();
     });
   };
 
   const items = (): HTMLElement[] =>
-    [...(popRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].filter(
-      (item) => !item.hasAttribute("disabled"),
-    );
+    [
+      ...(popRef.current?.querySelectorAll<HTMLElement>(
+        '[role="menuitem"], [role="menuitemradio"]',
+      ) ?? []),
+    ].filter((item) => !item.hasAttribute("disabled"));
 
   const onPopKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const all = items();

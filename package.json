@@ -1,7 +1,7 @@
 {
   "name": "recast",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Edit your OpenCode sessions safely — messages, tools, titles, and costs, with snapshots and undo.",
   "type": "module",
   "engines": {
@@ -17,9 +17,10 @@
     "test": "tsx tests/run.ts",
     "test:props": "tsx tests/properties.ts",
     "test:render": "tsx tests/store-selectors.tsx",
+    "test:sort": "tsx tests/sort.ts",
     "lint": "eslint . --max-warnings 0",
     "lint:rules": "node --test eslint/rules.test.mjs",
-    "check": "npm run typecheck && npm run lint && npm run lint:rules && npm run test:props && npm run test:render && npm run bench:edits && npm run usage:check && npm test",
+    "check": "npm run typecheck && npm run lint && npm run lint:rules && npm run test:props && npm run test:render && npm run test:sort && npm run bench:edits && npm run usage:check && npm test",
     "bench": "tsx scripts/bench.ts",
     "bench:edits": "tsx scripts/bench-edits.ts",
     "bench:assert": "tsx scripts/bench.ts --reuse --assert --out bench/last.json",

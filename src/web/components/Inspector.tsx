@@ -266,15 +266,30 @@ function DiffRow({ field, onDiscard }: { field: FieldDiff; onDiscard: () => void
 
 function ChecksPanel() {
   const validation = useAppState((state) => state.validation);
+  const manifest = useAppState((state) => state.manifest);
+  const activity = useAppState((state) => state.activity);
   const manifestIssues = useAppState((state) => state.manifest?.issues ?? NO_ISSUES);
   const issues = validation ? validation.issues : manifestIssues;
   const actions = useActions();
   const errors = issues.filter((issue) => issue.severity === "error");
   const warnings = issues.filter((issue) => issue.severity === "warning");
   const info = issues.filter((issue) => issue.severity === "info");
+  const busy = activity?.busy ?? manifest?.busy ?? false;
 
   return (
     <div className="checks">
+      <div className="check-activity" data-busy={busy || undefined}>
+        <span className="pulse" data-tone={busy ? undefined : "idle"} />
+        <div>
+          <strong>{busy ? "Session is working" : "Session is idle"}</strong>
+          <p>
+            {busy
+              ? "OpenCode is mid-turn. Recast holds writes until it finishes; Apply shows the live check."
+              : "No turn is writing to this session. A live patch can land as soon as you apply."}
+          </p>
+        </div>
+      </div>
+
       {validation?.conflict && (
         <div className="conflict-banner">
           <Icon name="alert" size={16} />
@@ -495,6 +510,7 @@ function ApplyBar() {
     state.validation ? state.validation.issues : state.manifest ? state.manifest.issues : NO_ISSUES,
   );
   const opencodeRunning = useAppState((state) => state.boot?.health.opencode_running ?? false);
+  const busy = useAppState((state) => state.activity?.busy ?? state.manifest?.busy ?? false);
   const actions = useActions();
   if (!hasEdits) return null;
   const errors = issues.filter((issue) => issue.severity === "error").length;
@@ -506,14 +522,16 @@ function ApplyBar() {
         <span className="apply-count">
           {validating ? "Checking" : `${formatCount(changes)} ${changes === 1 ? "change" : "changes"}`}
         </span>
-        <span className="apply-note">
+        <span className="apply-note" data-busy={busy || undefined}>
           {errors > 0
             ? `${errors} blocking issue${errors === 1 ? "" : "s"}`
             : warnings > 0
               ? `${warnings} warning${warnings === 1 ? "" : "s"} to review`
-              : opencodeRunning
-                ? "Live patch · OpenCode running"
-                : "Live patch · OpenCode closed"}
+              : busy
+                ? "Session working · writes held"
+                : opencodeRunning
+                  ? "Live patch · OpenCode running"
+                  : "Live patch · OpenCode closed"}
         </span>
       </div>
       <button

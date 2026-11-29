@@ -35,6 +35,8 @@ Nothing is a mystery mutation. Every change is a diff, a snapshot, a commit, and
 > [!IMPORTANT]
 > Recast edits a live SQLite database. It stages every change, takes a safety snapshot, recomputes the session hash inside the write transaction, verifies the touched rows, runs `quick_check` after commit, and keeps the inverse. OpenCode can stay open.
 
+Recast also reads OpenCode's busy marker. A session that is mid-turn shows a working pulse in the rail and header, Apply is held until the turn ends, and the review rechecks every few seconds. If a busy marker is stale, the write stays blocked behind an explicit acknowledgement rather than a silent race.
+
 ## What it edits
 
 | Surface | What changes |
@@ -66,7 +68,7 @@ Nothing is a mystery mutation. Every change is a diff, a snapshot, a commit, and
   <img src="docs/media/mobile-session.png" width="235" alt="Recast mobile conversation reader">
 </p>
 
-Desktop gives the conversation room: a session rail that switches between a flat list and a collapsible project tree, a centred reading column, and — on wide screens — a ledger rail with facts, recent commits, checks, and the latest snapshot. Changes open as a side panel when you ask for them.
+Desktop gives the conversation room: a session rail that switches between a flat list and a collapsible project tree, a centred reading column, and — on wide screens — a ledger rail with facts, recent commits, checks, and the latest snapshot. The Arrange panel keeps folder order, session order inside folders, and list order as separate choices. Changes open as a side panel when you ask for them.
 
 Mobile is a different shell, not a squeezed desktop. A full-screen session list, one reader with a compact title bar, a bottom dock for **Fields · Review · History**, full-screen sheets, and one `⋯` menu per message.
 
@@ -103,12 +105,12 @@ This section is generated from the local agent logs of the people who actually b
 
 ### The token ledger
 
-4 sessions in this checkout moved 407M tokens through 1 model. Cache reads dominate, which is what a long agent loop actually looks like.
+4 sessions in this checkout moved 454M tokens through 1 model. Cache reads dominate, which is what a long agent loop actually looks like.
 
 | Harness | Model | Input | Output | Reasoning | Cache read | Cache write |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| OpenCode | `opencode-go/deepseek-v4.1-flash` | 2,405,893 | 586,502 | 482,446 | 403,846,528 | 0 |
-| **Total** | | **2,405,893** | **586,502** | **482,446** | **403,846,528** | **0** |
+| OpenCode | `opencode-go/deepseek-v4.1-flash` | 2,613,283 | 641,950 | 560,508 | 450,202,752 | 0 |
+| **Total** | | **2,613,283** | **641,950** | **560,508** | **450,202,752** | **0** |
 
 <sub>Window: Nov 29, 2026 · sources: OpenCode. Counts are exactly what each harness recorded; cache reads are shown separately and are not double-counted in the totals above. Definitions and refresh instructions live in [docs/USAGE.md](docs/USAGE.md).</sub>
 
