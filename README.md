@@ -133,12 +133,12 @@ This section is generated from the local agent logs of the people who actually b
 
 ### The token ledger
 
-6 sessions in this checkout moved 725M tokens through 1 model. Cache reads dominate, which is what a long agent loop actually looks like.
+6 sessions in this checkout moved 726M tokens through 1 model. Cache reads dominate, which is what a long agent loop actually looks like.
 
 | Harness | Model | Input | Output | Reasoning | Cache read | Cache write |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| OpenCode | `opencode-go/deepseek-v4.1-flash` | 4,898,097 | 961,375 | 773,643 | 717,907,456 | 0 |
-| **Total** | | **4,898,097** | **961,375** | **773,643** | **717,907,456** | **0** |
+| OpenCode | `opencode-go/deepseek-v4.1-flash` | 4,898,861 | 961,558 | 773,912 | 719,194,624 | 0 |
+| **Total** | | **4,898,861** | **961,558** | **773,912** | **719,194,624** | **0** |
 
 <sub>Window: Nov 29, 2026 to Nov 30, 2026 · sources: OpenCode. Counts are exactly what each harness recorded; cache reads are shown separately and are not double-counted in the totals above. Definitions and refresh instructions live in [docs/USAGE.md](docs/USAGE.md).</sub>
 
