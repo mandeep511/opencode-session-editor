@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.2.0
+
+- Recast now opens on a session list for three agents: OpenCode, Claude Code,
+  and Codex. The source picker in the top bar switches between **All agents**
+  and each source. The choice is remembered, and the last route is restored
+  instead of showing a dashboard.
+- The left rail is the same shape for every source: list or project tree,
+  project filter, collapsible folders, session counts, and the project name in
+  list rows. In **All agents** the tree groups by agent + project and keeps the
+  source mark on the folder.
+- Navigation is native. Sessions have real URLs (`/claude/<id>`,
+  `/codex/<id>`, `/opencode/<id>`), browser Back and Forward work, the top bar
+  has history arrows, `Alt+←` / `Alt+→` work, deep links reload, and staged
+  work opens a guard before the route changes.
+- Claude Code sessions are read from the real JSONL transcripts under
+  `~/.claude/projects`, merged with Desktop metadata from
+  `%APPDATA%\Claude\claude-code-sessions`. Titles come from Claude's own
+  `custom-title` record; saving a title appends a new record and updates the
+  Desktop copy when one exists.
+- Claude message text is editable with atomic replace, a line-by-line JSON
+  check, and a transcript snapshot. Signed thinking and tool payloads stay
+  read-only. The live-session registry in `~/.claude/sessions` is used to hold
+  writes while Claude owns the session.
+- Codex threads are read from its SQLite state and history databases, with
+  subagent threads counted separately. Titles are renamed in `threads.name` and
+  the name index. Message edits update the display index only and say so in the
+  UI: Codex rebuilds model context from the append-only rollout, which Recast
+  deliberately leaves untouched.
+- Large threads are windowed to the latest 300 entries with a "Load earlier"
+  path, so a 2,300-entry Codex thread does not ship ten megabytes to the
+  browser at once.
+- Microsoft Store installs are detected through
+  `%LOCALAPPDATA%\Packages`, including Claude and OpenAI Codex package families,
+  and the app says whether the package has its own sandboxed profile or shares
+  the normal `~/.claude` / `~/.codex` store. macOS and Linux desktop paths are
+  included.
+- Every agent write keeps a snapshot, verifies what it wrote, prunes to the
+  latest eight per session, and can restore any snapshot with a fresh safety
+  copy first.
+- The command palette now searches every loaded source and can switch agents.
+  OpenCode keeps its live database editor, commits, and inverse patches; the
+  new sources use the same staging, review, backup, and verify language.
+
 ## 0.1.3
 
 - The memories editor is no longer a JSON-only back door. New instruction

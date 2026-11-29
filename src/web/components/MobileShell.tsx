@@ -1,11 +1,13 @@
 import { useState } from "react";
 import type { Issue } from "../../shared/types";
 import { useActions, useAppState, useHasEdits } from "../store";
+import { back as navBack, navigate, useNavigation } from "../nav";
 import { Icon, RecastMark } from "../icons";
 import { formatCount, formatCost, projectLabel, relativeTime, truncate } from "../format";
 import { Transcript } from "./Transcript";
 import { Inspector } from "./Inspector";
 import { Menu } from "./Menu";
+import { SourcePicker } from "./SourcePicker";
 
 const NO_ISSUES: Issue[] = [];
 const SKELETON_ROWS = ["first", "second", "third", "fourth", "fifth"] as const;
@@ -41,23 +43,25 @@ function MobileHome() {
   const query = useAppState((state) => state.query);
   const projectFilter = useAppState((state) => state.projectFilter);
   const loading = useAppState((state) => state.sessionsLoading);
-  const health = useAppState((state) => state.boot!.health);
   const actions = useActions();
+  const navIndex = useNavigation((state) => state.index);
   const visible = projectFilter ? sessions.filter((session) => session.project_id === projectFilter) : sessions;
-  const tone = health.integrity === "ok" && health.writable ? "ok" : health.integrity === "unknown" ? "warn" : "danger";
 
   return (
     <div className="mobile-home">
       <header className="mobile-home-head">
-        <div className="mobile-brand">
-          <span className="brand-mark"><RecastMark size={24} /></span>
-          <span className="brand-name">Recast</span>
+        <div className="mobile-head-start">
+          {navIndex > 0 && (
+            <button className="mobile-back mobile-home-back" onClick={navBack} aria-label="Back">
+              <Icon name="chevron-left" size={19} />
+            </button>
+          )}
+          <div className="mobile-brand">
+            <span className="brand-mark"><RecastMark size={24} /></span>
+            <span className="brand-name">Recast</span>
+          </div>
         </div>
-        <button className="mobile-db" onClick={() => actions.setBackupsOpen(true)}>
-          <span className="dot" data-tone={tone} aria-hidden="true" />
-          {truncate(health.db_path.split(/[\\/]/).pop() ?? "opencode.db", 22)}
-          {health.opencode_running && <span className="db-live">live</span>}
-        </button>
+        <SourcePicker />
       </header>
 
       <div className="mobile-home-title">
@@ -115,7 +119,7 @@ function MobileHome() {
             key={session.id}
             className="mobile-session"
             data-archived={session.time_archived ? true : undefined}
-            onClick={() => actions.selectSession(session.id)}
+            onClick={() => navigate({ source: "opencode", sessionId: session.id })}
           >
             <span className="mobile-session-top">
               <span className="mobile-session-title">{session.title || "Untitled session"}</span>
@@ -160,11 +164,11 @@ function MobileSessionBar() {
   const currentTitle = titleEdit === undefined ? manifest.session.title : titleEdit;
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(currentTitle ?? "");
-  const [confirmBack, setConfirmBack] = useState(false);
+  const navIndex = useNavigation((state) => state.index);
 
   const back = () => {
-    if (hasEdits) setConfirmBack(true);
-    else actions.goHome();
+    if (navIndex > 0) navBack();
+    else navigate({ source: "opencode", sessionId: null });
   };
 
   const save = () => {
@@ -228,18 +232,6 @@ function MobileSessionBar() {
           </>
         )}
       </div>
-
-      {confirmBack && (
-        <div className="mobile-confirm">
-          <p>Discard the staged changes and go back?</p>
-          <div>
-            <button className="btn btn-small btn-quiet" onClick={() => setConfirmBack(false)}>Stay</button>
-            <button className="btn btn-small btn-danger" onClick={() => { setConfirmBack(false); actions.discardAndGoHome(); }}>
-              Discard
-            </button>
-          </div>
-        </div>
-      )}
     </header>
   );
 }

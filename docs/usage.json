@@ -4,21 +4,21 @@
   "sources": [
     "OpenCode"
   ],
-  "sessions": 4,
+  "sessions": 6,
   "range": {
     "from": "2026-11-29T09:02:59.450Z",
-    "to": "2026-11-29T15:20:34.255Z"
+    "to": "2026-11-29T17:47:26.617Z"
   },
   "rows": [
     {
       "harness": "OpenCode",
       "model": "opencode-go/deepseek-v4.1-flash",
-      "input": 3142480,
-      "output": 671339,
-      "reasoning": 618922,
-      "cacheRead": 485300608,
+      "input": 4195565,
+      "output": 945750,
+      "reasoning": 761461,
+      "cacheRead": 682099328,
       "cacheWrite": 0,
-      "sessions": 4
+      "sessions": 6
     }
   ],
   "skills": [
@@ -26,6 +26,11 @@
       "harness": "OpenCode",
       "skill": "browser",
       "uses": 2
+    },
+    {
+      "harness": "OpenCode",
+      "skill": "design-deeper",
+      "uses": 1
     },
     {
       "harness": "OpenCode",

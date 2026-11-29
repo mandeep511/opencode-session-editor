@@ -2,10 +2,14 @@ import { useState } from "react";
 import { useActions, useAppState } from "../store";
 import { Icon, RecastMark } from "../icons";
 import { formatBytes, formatDateTime } from "../format";
+import { useLibrary } from "../library";
+import { navigate } from "../nav";
+import { SourcePicker } from "./SourcePicker";
 
 export function ConnectScreen() {
   const boot = useAppState((state) => state.boot);
   const actions = useActions();
+  const agents = useLibrary((state) => state.agents);
   const [path, setPath] = useState(boot?.config.db_path ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -28,6 +32,7 @@ export function ConnectScreen() {
         <span className="brand-mark"><RecastMark size={24} /></span>
         <span className="brand-name">Recast</span>
         <span className="connect-version">v{boot.version}</span>
+        <div className="connect-source-switch"><SourcePicker /></div>
       </header>
 
       <div className="connect-grid">
@@ -121,6 +126,16 @@ export function ConnectScreen() {
               <Icon name="refresh" size={15} /> Retry
             </button>
           </div>
+
+          {agents.some((agent) => agent.id !== "opencode" && agent.session_count > 0) && (
+            <button className="connect-other" onClick={() => navigate({ source: "all", sessionId: null })}>
+              <span>
+                <strong>Browse your other agents</strong>
+                <span className="muted small">Claude Code and Codex history is still available.</span>
+              </span>
+              <Icon name="arrow-right" size={16} />
+            </button>
+          )}
 
           {health.latest_backup && (
             <div className="connect-backup">

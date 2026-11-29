@@ -11,6 +11,7 @@ import { initRepo } from "./repo";
 import { setDbPath, closeConnections, inspectSchema, quickCheck } from "./db";
 import { recoverPendingSwap } from "./journal";
 import { prewarmProcessCache } from "./opencode";
+import { buildAgents } from "./agents";
 import type { RecoveryReport } from "../shared/types";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -101,7 +102,7 @@ async function main(): Promise<void> {
   const port = await listen(app, config.port);
   ctx.port = port;
   const url = `http://127.0.0.1:${port}`;
-  printBanner({ url, dbPath, dataDir: paths.dataDir, schemaCompatible: safeCompatible(), recovery });
+  printBanner({ url, dbPath, dataDir: paths.dataDir, schemaCompatible: safeCompatible(), recovery, agents: agentSummary(paths, dbPath) });
   if (openBrowser) openUrl(url);
 
   const shutdown = (): void => {
@@ -145,6 +146,7 @@ function printBanner(input: {
   dataDir: string;
   schemaCompatible: boolean;
   recovery: RecoveryReport | null;
+  agents: string;
 }): void {
   const lines = [
     "",
@@ -155,11 +157,23 @@ function printBanner(input: {
     `  workspace  ${input.dataDir}`,
     `  schema     ${input.schemaCompatible ? "compatible" : "not editable — open the app for details"}`,
   ];
+  if (input.agents) lines.push(`  agents     ${input.agents}`);
   if (input.recovery?.needed) {
     lines.push(`  recovery   ${input.recovery.recovered ? "completed" : "needs attention"}`);
   }
   lines.push("");
   console.log(lines.join("\n"));
+}
+
+function agentSummary(paths: Paths, dbPath: string): string {
+  try {
+    const response = buildAgents({ paths, dbPath }, true);
+    return response.agents
+      .map((agent) => `${agent.name} ${agent.status === "missing" ? "not found" : agent.session_count}`)
+      .join(" · ");
+  } catch {
+    return "";
+  }
 }
 
 function openUrl(url: string): void {

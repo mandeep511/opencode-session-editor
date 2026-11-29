@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { SessionListItem } from "../../shared/types";
 import { useActions, useAppState, useHasEdits } from "../store";
+import { navigate } from "../nav";
 import { Icon } from "../icons";
 import { formatCount, formatCost, projectLabel, relativeTime } from "../format";
 import { sortProjects, sortSessions } from "../sort";
@@ -227,7 +228,7 @@ export function Sidebar() {
                               data-active={session.id === activeId || undefined}
                               data-archived={session.time_archived ? true : undefined}
                               aria-current={session.id === activeId ? "true" : undefined}
-                              onClick={() => actions.selectSession(session.id)}
+                              onClick={() => navigate({ source: "opencode", sessionId: session.id })}
                               title={`${session.title || "Untitled session"} · ${group.path} · ${relativeTime(session.time_updated)}`}
                             >
                               <span className="tree-session-title">{session.title || "Untitled session"}</span>
@@ -280,7 +281,7 @@ export function Sidebar() {
                     data-active={active || undefined}
                     data-archived={session.time_archived ? true : undefined}
                     aria-current={active ? "true" : undefined}
-                    onClick={() => actions.selectSession(session.id)}
+                    onClick={() => navigate({ source: "opencode", sessionId: session.id })}
                     title={`${session.title || "Untitled session"} · ${session.project_worktree}`}
                   >
                     <span className="session-item-main">
@@ -326,3 +327,4 @@ export function Sidebar() {
     </aside>
   );
 }
+

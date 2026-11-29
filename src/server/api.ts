@@ -53,8 +53,15 @@ import {
 } from "./repo";
 import { createBackup, diskFree, restoreBackup, verifyDatabaseFile } from "./backup";
 import { detectProcesses, scheduleRestart } from "./opencode";
+import { agentProcesses } from "./agents/processes";
 import { recoverPendingSwap } from "./journal";
 import { DEFAULT_PORT } from "./config";
+import type { AgentApplyRequest } from "../shared/agents";
+import { agentContext, buildAgents, invalidateAgentsCache } from "./agents";
+import { applyClaude, readClaudeSession, listClaudeSessions } from "./agents/claude";
+import { applyCodex, readCodexSession, listCodexSessions } from "./agents/codex";
+import { createFileBackup, listAgentBackups, readManifest, restoreFileBackup } from "./agents/backup";
+import { agentPaths } from "./agents/paths";
 
 export interface ApiContext {
   paths: Paths;
@@ -84,6 +91,20 @@ const applyBodySchema = z.object({
   branch: z.string().max(80),
   draft: draftSchema,
   options: applyOptionsSchema.optional(),
+}).strict();
+
+const agentIdSchema = z.enum(["claude", "codex"]);
+const agentApplySchema = z.object({
+  base_hash: z.string().min(1).max(200),
+  title: z.string().max(500).nullable().optional(),
+  edits: z.array(z.object({
+    message_id: z.string().min(1).max(500),
+    part_id: z.string().min(1).max(100),
+    value: z.string().max(2_000_000),
+  }).strict()).max(2000),
+  allow_running: z.boolean().optional(),
+  confirmation: z.string().max(200).optional(),
+  message: z.string().max(2000).optional(),
 }).strict();
 
 const STATUS_TTL_MS = 1500;
@@ -145,6 +166,123 @@ export function createApi(ctx: ApiContext): express.Router {
 
   router.get("/health", asyncHandler(async (req, res) => {
     res.json(await cachedHealth(ctx, req.query.deep === "1"));
+  }));
+
+  router.get("/agents", asyncHandler(async (_req, res) => {
+    res.json(buildAgents({ paths: ctx.paths, dbPath: ctx.config.db_path! }));
+  }));
+
+  router.get("/agents/:agent/sessions", asyncHandler(async (req, res) => {
+    const agent = agentIdSchema.parse(req.params.agent);
+    const query = queryText(req.query.q).slice(0, 300);
+    const sessions = agent === "claude"
+      ? listClaudeSessions(agentContext("claude", ctx.paths), query)
+      : listCodexSessions(agentContext("codex", ctx.paths), query);
+    res.json({ agent, sessions, scanned_at: Date.now() });
+  }));
+
+  router.get("/agents/:agent/sessions/:id", asyncHandler(async (req, res) => {
+    const agent = agentIdSchema.parse(req.params.agent);
+    const id = requireAgentSessionId(req.params.id);
+    const limit = clampInt(req.query.limit, 300, 1, 500);
+    const offsetRaw = req.query.offset === undefined ? null : clampInt(req.query.offset, 0, 0, 1_000_000);
+    const detail = agent === "claude"
+      ? readClaudeSession(agentContext("claude", ctx.paths), id, { offset: offsetRaw, limit })
+      : readCodexSession(agentContext("codex", ctx.paths), id, { offset: offsetRaw, limit });
+    if (!detail) throw errors.notFound(`That ${agent === "claude" ? "Claude Code" : "Codex"} session`);
+    res.json(detail);
+  }));
+
+  router.post("/agents/:agent/sessions/:id/apply", asyncHandler(async (req, res) => {
+    const agent = agentIdSchema.parse(req.params.agent);
+    const id = requireAgentSessionId(req.params.id);
+    const body = agentApplySchema.parse(req.body);
+    const request: AgentApplyRequest = {
+      base_hash: body.base_hash,
+      title: body.title,
+      edits: body.edits,
+      allow_running: Boolean(body.allow_running),
+      confirmation: body.confirmation,
+      message: body.message,
+    };
+    try {
+      const result = agent === "claude"
+        ? applyClaude(agentContext("claude", ctx.paths), id, request)
+        : await applyCodex(agentContext("codex", ctx.paths), id, request);
+      invalidateAgentsCache();
+      res.json(result);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === "AGENT_CONFLICT") {
+        throw new AppError(code, messageOf(error), { status: 409, hint: (error as { hint?: string }).hint });
+      }
+      if (code === "AGENT_BUSY") {
+        throw new AppError(code, messageOf(error), { status: 409, hint: (error as { hint?: string }).hint });
+      }
+      if (code === "NO_CHANGES" || code === "EMPTY_EDIT") {
+        throw new AppError(code, messageOf(error), { status: 400 });
+      }
+      if (code === "NOT_FOUND") {
+        throw new AppError(code, messageOf(error), { status: 404 });
+      }
+      if (code === "VERIFY_FAILED") {
+        throw new AppError(code, messageOf(error), { status: 500, hint: (error as { hint?: string }).hint });
+      }
+      throw error;
+    }
+  }));
+
+  router.get("/agents/backups", asyncHandler(async (req, res) => {
+    const agent = req.query.agent ? agentIdSchema.parse(req.query.agent) : undefined;
+    const session = queryText(req.query.session_id) || undefined;
+    res.json({
+      backups: listAgentBackups(ctx.paths.backupsDir, agent, session),
+      dir: `${ctx.paths.backupsDir}/agents`,
+    });
+  }));
+
+  router.post("/agents/backups/restore", asyncHandler(async (req, res) => {
+    const body = z.object({ id: z.string().min(1).max(1000), allow_running: z.boolean().optional() }).strict().parse(req.body);
+    const found = readManifest(ctx.paths.backupsDir, body.id);
+    if (!found) throw new AppError("BACKUP_NOT_FOUND", "That backup is missing or unreadable.", { status: 404 });
+    const agentPathsValue = agentPaths();
+    const roots = [
+      agentPathsValue.claudeHome,
+      agentPathsValue.codexHome,
+      ...agentPathsValue.claudeDesktop,
+      ...agentPathsValue.codexDesktop,
+    ].map((root) => path.resolve(root));
+    const inside = (file: string): boolean => {
+      const resolved = path.resolve(file);
+      const normalized = process.platform === "win32" ? resolved.toLowerCase() : resolved;
+      return roots.some((root) => {
+        const base = process.platform === "win32" ? root.toLowerCase() : root;
+        return normalized === base || normalized.startsWith(`${base}${path.sep}`);
+      });
+    };
+    if (!found.manifest.files.every((file) => inside(file.source))) {
+      throw new AppError("BACKUP_UNSAFE", "This backup points outside the known agent stores.", {
+        status: 400,
+        hint: "Reject it. A genuine Recast backup only restores files under the detected agent data folders.",
+      });
+    }
+    if (agentProcesses()[found.manifest.agent].length > 0 && !body.allow_running) {
+      throw new AppError("AGENT_BUSY", "That agent is running.", {
+        status: 409,
+        hint: "Quit it first, or confirm the restore after reading the warning.",
+      });
+    }
+    const files = found.manifest.files.map((file) => ({ source: file.source, name: path.basename(file.name) }));
+    const safety = createFileBackup({
+      backupsRoot: ctx.paths.backupsDir,
+      agent: found.manifest.agent,
+      sessionId: found.manifest.session_id,
+      reason: "before restore",
+      files,
+    });
+    const result = await restoreFileBackup(ctx.paths.backupsDir, body.id);
+    invalidateAgentsCache();
+    res.json({ restored: result.restored, safety, entries: result.entries });
   }));
 
   router.get("/sessions", asyncHandler(async (req, res) => {
@@ -476,6 +614,14 @@ export function requireSessionId(value: string | undefined): string {
   return id;
 }
 
+export function requireAgentSessionId(value: string | undefined): string {
+  const id = value ?? "";
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(id)) {
+    throw errors.badRequest("Agent session id is not valid.", "Reload the session list.");
+  }
+  return id;
+}
+
 export function isLocalOrigin(origin: string): boolean {
   try {
     const url = new URL(origin);
@@ -616,3 +762,4 @@ export function defaultContext(): ApiContext {
     openBrowser: false,
   };
 }
+

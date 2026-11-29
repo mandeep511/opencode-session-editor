@@ -1,7 +1,30 @@
 # Interface
 
-Recast has two shells over one store. The data layer does not know which shell
-is mounted, and neither shell reaches into the other's components.
+Recast has one shell system over two stores. OpenCode uses the session store;
+Claude Code and Codex use the library store. The shells do not reach into each
+other's data access.
+
+## Sources and the library
+
+The source picker in the top bar is the only global navigation. It switches
+between **All agents**, **OpenCode**, **Claude Code**, and **Codex**, and the
+choice is persisted. The OpenCode screen keeps the full database editor. The
+other sources share a rail shell with the same project tree, project filter,
+list/tree switch, search, staging bar, and review dialog.
+
+The app opens on the session list. A project tree groups sessions by project;
+**All agents** groups by agent + project and keeps the source mark on the
+folder. The centre pane is a blank work surface with a short "Choose a session"
+line, not a landing page. The last session URL is restored on the next launch.
+
+Navigation is tied to real URLs (`/claude/<id>`, `/codex/<id>`,
+`/opencode/<id>`, `/all`). Browser Back/Forward, the top-bar history arrows, and
+`Alt+←`/`Alt+→` all use the same route. A staged edit intercepts the move with
+the navigation guard; staying restores the previous URL.
+
+Mobile uses the same picker in its home header. It keeps one list and one reader;
+the desktop context rail is replaced by warnings above the transcript and the
+`⋯` menu.
 
 ## Breakpoints
 
@@ -66,8 +89,10 @@ Home                              Reader
 
 ## Store
 
-`src/web/store.tsx` is a module-level external store. Components subscribe to a
-slice, never to the whole state.
+`src/web/store.tsx` is a module-level external store for OpenCode.
+`src/web/library.tsx` is the equivalent for the cross-agent library.
+`src/web/nav.ts` owns the URL route, history index, and pending navigation
+guard. Components subscribe to a slice, never to the whole state.
 
 ```tsx
 const manifest = useAppState((state) => state.manifest);
@@ -86,6 +111,10 @@ Rules that keep it cheap:
   `openInspector("history")`, backups inside `setBackupsOpen(true)`.
 - There is no `useEffect` in the client. Focus uses `autoFocus`, sizing uses
   event handlers and refs, and data loads from the action that opens a screen.
+- Navigation is an external store too. `nav.ts` parses real paths, writes
+  `pushState`/`replaceState`, listens to `popstate` once at startup, and applies
+  the route through the same actions the UI uses. The route guard checks staged
+  work before the URL moves; it never hides a discard behind a browser event.
 - Edits use copy-on-write: one changed branch is copied, untouched branches keep
   their identity. `stageMessage` clones only the message being handed to a pure
   updater.
@@ -100,3 +129,16 @@ Rules that keep it cheap:
 - **Conflict**: the session hash changed on disk; reload keeping edits or
   discard.
 - **Applied**: a commit with an inverse, a snapshot, and an optional undo.
+
+For Claude Code and Codex the same states are used, with a different final
+engine:
+
+- **Staged**: the stage bar names the count and repeats "Nothing is written yet".
+- **Review**: the dialog shows every changed text inline as `−`/`+`, names the
+  exact store, and states what the snapshot will contain.
+- **Held**: a live Claude session or a running Codex process requires the
+  explicit `Write anyway` checkbox.
+- **Display-only**: Codex edits are labelled before the diff and again in the
+  success note; the rollout is never described as rewritten.
+- **Applied**: the success sheet shows the snapshot path, size, and time, and
+  offers `Copy snapshot path`.

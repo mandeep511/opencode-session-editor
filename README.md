@@ -5,7 +5,7 @@
 <h1 align="center">Recast</h1>
 
 <p align="center">
-  <em>Edit your OpenCode sessions safely — messages, tools, titles, and costs, with snapshots and undo.</em>
+  <em>Edit your agent history safely — OpenCode, Claude Code, and Codex, with snapshots and undo.</em>
 </p>
 
 <p align="center">
@@ -13,6 +13,8 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-245243"></a>
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520.11-245243">
   <img alt="OpenCode" src="https://img.shields.io/badge/edits-opencode.db-191c16">
+  <img alt="Claude Code" src="https://img.shields.io/badge/reads-Claude%20Code-8a5236">
+  <img alt="Codex" src="https://img.shields.io/badge/reads-Codex-405a6d">
 </p>
 
 <p align="center">
@@ -26,25 +28,46 @@
 
 <p align="center"><sub>Screenshots use the synthetic <code>npm run demo</code> database.</sub></p>
 
-Recast opens the real `opencode.db`, lets you rewrite anything a session remembers, and puts it back without pretending a database write is a text edit.
+Recast opens the stores your agents already wrote, lets you rewrite the parts that are safe to touch, and puts them back without pretending a file rewrite is a text edit.
 
-Titles. Messages. Reasoning. Tool input and output. Memories. Project paths. Timestamps, tokens, costs. If OpenCode stored it, Recast can stage it, show you the consequences, and write it as one verified commit.
+Titles. Messages. Reasoning. Tool input and output. Memories. Project paths. Timestamps, tokens, costs. If the agent stored it, Recast can stage it, show you the consequences, and write it with a snapshot and a verification step.
 
-Nothing is a mystery mutation. Every change is a diff, a snapshot, a commit, and an inverse.
+Nothing is a mystery mutation. Every change is a diff, a snapshot, and a read-back.
 
 > [!IMPORTANT]
-> Recast edits a live SQLite database. It stages every change, takes a safety snapshot, recomputes the session hash inside the write transaction, verifies the touched rows, runs `quick_check` after commit, and keeps the inverse. OpenCode can stay open.
+> Recast is deliberately tiered. OpenCode gets the full live-database editor: one transaction, a content hash recomputed inside it, verified rows, `quick_check`, commits, and an inverse. Claude Code gets atomic JSONL replacement and a parsed-line check. Codex gets a title rename and a display-index message edit; its append-only rollout is never rewritten, and the UI says so.
 
-Recast also reads OpenCode's busy marker. A session that is mid-turn shows a working pulse in the rail and header, Apply is held until the turn ends, and the review rechecks every few seconds. If a busy marker is stale, the write stays blocked behind an explicit acknowledgement rather than a silent race.
+OpenCode also exposes its busy marker. A session that is mid-turn shows a working pulse in the rail and header, Apply is held until the turn ends, and the review rechecks every few seconds. Claude's live-session registry and Codex's running process are treated the same way: a write that may race an agent is held behind an explicit acknowledgement, not a silent retry.
+
+## Three agents, one rail
+
+The app opens on the session list, not a dashboard. A project tree groups sessions the way the agents do, the source picker in the top bar switches between **All agents**, **OpenCode**, **Claude Code**, and **Codex**, and the last route is restored on the next launch.
+
+Navigation is native. A session has a real URL (`/claude/<id>`, `/codex/<id>`, `/opencode/<id>`), browser Back and Forward move through it, the top bar keeps history arrows, `Alt+←` / `Alt+→` work, and a deep link reloads into the same session. Staged work opens a guard before the route changes; the URL returns to the session if you choose to stay.
+
+| Source | What Recast reads | What it will write | The honest limit |
+| --- | --- | --- | --- |
+| **OpenCode** | `opencode.db` — sessions, messages, parts, instructions, projects | Everything the schema exposes, as one live transaction with commits and inverses | The schema gate still refuses a version it does not recognise |
+| **Claude Code** | `~/.claude/projects/**/*.jsonl`, Desktop metadata under `%APPDATA%\Claude\claude-code-sessions` | Message text and titles, with an atomic transcript replace and a snapshot | Signed thinking and tool payloads stay read-only; live sessions hold the write |
+| **Codex** | `state_5.sqlite`, `thread_history_1.sqlite`, and the rollout path recorded beside each thread | Titles and the display index; subagent threads are counted separately | A message edit changes what Codex shows on this device, not the model's next turn, because Codex rebuilds context from the rollout |
+
+Large threads are windowed to the latest 300 entries with a **Load earlier** path. A 2,300-entry Codex thread should not ship ten megabytes to the browser before you can read it.
+
+> [!NOTE]
+> Codex is not OpenCode with a different file extension. Its rollout is append-only and is the model's actual context; `thread_history` is the searchable projection. Recast edits the projection and never pretends that changes the next turn. That is the honest version of "edit Codex history" today, and the review dialog repeats it before every write.
+
+Microsoft Store installs are detected through `%LOCALAPPDATA%\Packages`, including Claude and OpenAI Codex package families. Recast reports whether the package has its own sandboxed profile or shares the normal `~/.claude` / `~/.codex` store, and the same path logic covers macOS and Linux desktop installs.
 
 ## What it edits
 
 | Surface | What changes |
 | --- | --- |
-| **Sessions** | Title, slug, working directory, project, agent, model, permissions, metadata, share URL, cost, token counters, summary fields, lifecycle and archive state |
-| **Messages** | Text, display text, reasoning, tool input/output/state, raw JSON, type, sequence, timestamps; insert a message; delete a message and its parts |
+| **OpenCode sessions** | Title, slug, working directory, project, agent, model, permissions, metadata, share URL, cost, token counters, summary fields, lifecycle and archive state |
+| **OpenCode messages** | Text, display text, reasoning, tool input/output/state, raw JSON, type, sequence, timestamps; insert a message; delete a message and its parts |
 | **Memories** | Instruction entries, epoch and through-sequence, initial and current instruction maps |
 | **Projects** | Name, worktree, icon fields, commands, sandboxes, registered folders |
+| **Claude Code** | Session title, user and assistant message text; full transcript view with signed reasoning and tool calls read-only |
+| **Codex** | Thread title, user and assistant message text in the display index; full thread view with commands, file changes, MCP calls, and subagent runs |
 
 Memories get the same care: entries use a typed value editor (text, number, toggle, or JSON) with an inline composer, and the instruction-state maps open as key/value tables. Raw JSON stays one click away when a value really is structural.
 
@@ -59,6 +82,7 @@ Memories get the same care: entries use a typed value editor (text, number, togg
 6. `quick_check` runs after commit. A failure auto-reverts the write; if that fails too, the snapshot path is surfaced.
 7. Atomic file swap is available when OpenCode is closed. A journal makes an interrupted swap recoverable on the next launch; stale WAL/SHM files are never applied to the new file.
 8. A conflict, a missing parent, a broken JSON shape, a busy session, or a failed check blocks the write and explains the recovery.
+9. Claude Code and Codex use the same staging and review surface with their own engine: a transcript snapshot, an atomic replace or SQLite online backup, a read-back, and a restore path. Codex message edits are labelled display-only on purpose.
 
 </details>
 
@@ -70,9 +94,9 @@ Memories get the same care: entries use a typed value editor (text, number, togg
   <img src="docs/media/mobile-session.png" width="235" alt="Recast mobile conversation reader">
 </p>
 
-Desktop gives the conversation room: a session rail that switches between a flat list and a collapsible project tree, a centred reading column, and — on wide screens — a ledger rail with facts, recent commits, checks, and the latest snapshot. The Arrange panel keeps folder order, session order inside folders, and list order as separate choices. Changes open as a side panel when you ask for them.
+Desktop gives the session rail room: a project tree (or flat list), the same source picker as the rest of the app, a centred reading column, and — on wide screens — a ledger rail with facts, checks, and the latest snapshot. The Arrange panel keeps folder order, session order inside folders, and list order as separate choices. Changes open as a side panel when you ask for them.
 
-Mobile is a different shell, not a squeezed desktop. A full-screen session list, one reader with a compact title bar, a bottom dock for **Fields · Review · History**, full-screen sheets, and one `⋯` menu per message.
+Mobile is a different shell, not a squeezed desktop. A full-screen session list with the same source picker, one reader with a compact title bar, a bottom dock for **Fields · Review · History** in OpenCode, and a focused reader with **Refresh · ⋯** for Claude Code and Codex.
 
 ## Start
 
@@ -91,13 +115,15 @@ npm start
 
 It builds once, serves on `127.0.0.1:5177` (next free port if taken), and opens the browser. Loopback only. No telemetry. No cloud.
 
+OpenCode, Claude Code, and Codex are discovered from their normal local paths at launch. Nothing needs to be imported. If a source is missing, it stays in the picker with the paths Recast looked for instead of disappearing.
+
 Want to try it without touching a real install?
 
 ```bash
 npm run demo
 ```
 
-That writes a synthetic database with a few sessions, then prints the `RECAST_DB` path to use.
+That writes a synthetic OpenCode database with a few sessions, then prints the `RECAST_DB` path to use. Claude Code and Codex still read only the real local stores; point `RECAST_CLAUDE_HOME` or `RECAST_CODEX_HOME` at a copy if you want a disposable agent fixture.
 
 ## Receipts
 
@@ -107,12 +133,12 @@ This section is generated from the local agent logs of the people who actually b
 
 ### The token ledger
 
-4 sessions in this checkout moved 490M tokens through 1 model. Cache reads dominate, which is what a long agent loop actually looks like.
+6 sessions in this checkout moved 688M tokens through 1 model. Cache reads dominate, which is what a long agent loop actually looks like.
 
 | Harness | Model | Input | Output | Reasoning | Cache read | Cache write |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| OpenCode | `opencode-go/deepseek-v4.1-flash` | 3,142,480 | 671,339 | 618,922 | 485,300,608 | 0 |
-| **Total** | | **3,142,480** | **671,339** | **618,922** | **485,300,608** | **0** |
+| OpenCode | `opencode-go/deepseek-v4.1-flash` | 4,195,565 | 945,750 | 761,461 | 682,099,328 | 0 |
+| **Total** | | **4,195,565** | **945,750** | **761,461** | **682,099,328** | **0** |
 
 <sub>Window: Nov 29, 2026 · sources: OpenCode. Counts are exactly what each harness recorded; cache reads are shown separately and are not double-counted in the totals above. Definitions and refresh instructions live in [docs/USAGE.md](docs/USAGE.md).</sub>
 
@@ -126,11 +152,12 @@ The same generator reads explicit skill calls from the logs. If a harness has no
 
 ### Skills in the room
 
-3 skills answered 4 calls while this checkout was being built.
+4 skills answered 5 calls while this checkout was being built.
 
 | Skill | Harness | Calls |
 | --- | --- | ---: |
 | `browser` | OpenCode | 2 |
+| `design-deeper` | OpenCode | 1 |
 | `frontend-design` | OpenCode | 1 |
 | `impeccable` | OpenCode | 1 |
 
@@ -173,7 +200,8 @@ npm run bench:assert    # endpoint budgets, not vibes
 
 ```
 src/server/   API, SQLite access, validation, apply / swap / backup engine
-src/web/      React client, selector store, desktop and mobile shells
+src/server/agents/  Claude Code JSONL and Codex SQLite adapters, detection, snapshots
+src/web/      React client, selector stores, desktop and mobile shells
 src/shared/   Types and field metadata shared by both sides
 tests/        Integration, property, and render tests
 formal/       Lean proofs for pure algorithms
@@ -181,6 +209,8 @@ docs/         Architecture, patterns, performance, UI, usage, formal mapping
 ```
 
 The server is synchronous by default (`better-sqlite3`) because the safety story is simpler when one transaction owns one connection. Large sessions are read in pages; the manifest ships counts and metadata, not every message body. Session hashes are cached for a few seconds and cleared on writes; the write path always computes a fresh hash inside its transaction.
+
+The per-source storage map, including the Codex rollout/projection split and the Microsoft Store paths, lives in [`docs/AGENT-STORAGE.md`](docs/AGENT-STORAGE.md).
 
 ## Contributing
 

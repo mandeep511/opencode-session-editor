@@ -1,5 +1,6 @@
 import { useActions, useAppState } from "./store";
 import { useIsMobile, useIsWide } from "./media";
+import { useLibrary } from "./library";
 import { TopBar } from "./components/TopBar";
 import { Sidebar } from "./components/Sidebar";
 import { Transcript } from "./components/Transcript";
@@ -16,6 +17,9 @@ import { BootScreen } from "./components/BootScreen";
 import { ErrorScreen } from "./components/ErrorScreen";
 import { ContextRail } from "./components/ContextRail";
 import { MobileShell } from "./components/MobileShell";
+import { AgentWorkspace } from "./components/AgentWorkspace";
+import { AgentBackupsDialog } from "./components/AgentBackupsDialog";
+import { NavigationGuard } from "./components/NavigationGuard";
 
 export function App() {
   const boot = useAppState((state) => state.boot);
@@ -26,6 +30,8 @@ export function App() {
   const backupsOpen = useAppState((state) => state.backupsOpen);
   const paletteOpen = useAppState((state) => state.paletteOpen);
   const fields = useAppState((state) => state.fields);
+  const source = useLibrary((state) => state.source);
+  const agentBackupsOpen = useLibrary((state) => state.backupsOpen);
   const isMobile = useIsMobile();
   const isWide = useIsWide();
   const actions = useActions();
@@ -33,10 +39,26 @@ export function App() {
   if (booting && !boot) return <BootScreen />;
   if (bootError) return <ErrorScreen message={bootError} onRetry={() => void actions.refreshAll()} />;
   if (!boot) return <BootScreen />;
+
+  if (source !== "opencode") {
+    return (
+      <div className="app-shell" data-layout={isMobile ? "mobile" : "desktop"}>
+        {!isMobile && <TopBar />}
+        <AgentWorkspace />
+        {paletteOpen && <CommandPalette />}
+        {agentBackupsOpen && <AgentBackupsDialog />}
+        <NavigationGuard />
+        <Toast />
+      </div>
+    );
+  }
+
   if (!boot.health.db_exists || !boot.schema.compatible) {
     return (
       <>
         <ConnectScreen />
+        {agentBackupsOpen && <AgentBackupsDialog />}
+        <NavigationGuard />
         <Toast />
       </>
     );
@@ -67,6 +89,8 @@ export function App() {
       {fields && <FieldsDrawer />}
       <ApplyDialog />
       <SelectConfirm />
+      {agentBackupsOpen && <AgentBackupsDialog />}
+      <NavigationGuard />
       <Toast />
     </div>
   );

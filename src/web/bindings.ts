@@ -1,4 +1,6 @@
 import { actions, editsEmpty, getState } from "./store";
+import { libraryActions, libraryState } from "./library";
+import { back, cancelPending, forward, navigationState } from "./nav";
 
 export function installBindings(): void {
   window.addEventListener("keydown", (event) => {
@@ -11,6 +13,21 @@ export function installBindings(): void {
       target?.isContentEditable === true;
     const current = getState();
 
+    if (event.altKey && event.key === "ArrowLeft") {
+      event.preventDefault();
+      back();
+      return;
+    }
+    if (event.altKey && event.key === "ArrowRight") {
+      event.preventDefault();
+      forward();
+      return;
+    }
+    if (event.key === "Escape" && navigationState().pending) {
+      event.preventDefault();
+      cancelPending();
+      return;
+    }
     if (mod && event.key.toLowerCase() === "k") {
       event.preventDefault();
       actions.setPaletteOpen(!current.paletteOpen);
@@ -38,12 +55,15 @@ export function installBindings(): void {
       actions.openApply();
     } else if (mod && event.key.toLowerCase() === "b") {
       event.preventDefault();
-      actions.setBackupsOpen(true);
+      if (libraryState().source === "opencode") actions.setBackupsOpen(true);
+      else libraryActions.setBackupsOpen(true);
     }
   });
 
   window.addEventListener("beforeunload", (event) => {
-    if (!editsEmpty(getState().edits)) {
+    const library = libraryState();
+    const agentDirty = Object.keys(library.edits).length > 0 || library.titleDraft !== undefined;
+    if (!editsEmpty(getState().edits) || agentDirty) {
       event.preventDefault();
       event.returnValue = "";
     }

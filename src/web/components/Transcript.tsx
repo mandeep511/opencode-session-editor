@@ -44,8 +44,8 @@ export function Transcript({ variant = "desktop" }: { variant?: "desktop" | "mob
     return (
       <div className="center-empty">
         <div className="empty-card">
-          <h1>Select a session</h1>
-          <p>Pick a conversation from the list. Everything is read-only until you stage a change.</p>
+          <h1>Choose a session</h1>
+          <p>Pick a conversation from the rail. Everything is read-only until you stage a change.</p>
         </div>
       </div>
     );

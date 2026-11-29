@@ -1,7 +1,7 @@
 {
   "name": "recast",
   "private": true,
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "Edit your OpenCode sessions safely — messages, tools, titles, and costs, with snapshots and undo.",
   "type": "module",
   "engines": {

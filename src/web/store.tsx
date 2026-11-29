@@ -521,8 +521,6 @@ async function refreshAll(): Promise<void> {
     const active = getState().activeId;
     if (active && sessions.some((session) => session.id === active)) {
       void loadSession(active, true);
-    } else if (sessions.length > 0 && !window.matchMedia("(max-width: 900px)").matches) {
-      void loadSession(sessions[0]!.id, false);
     }
   } catch (error) {
     setState({ booting: false, bootError: errorMessage(error) });

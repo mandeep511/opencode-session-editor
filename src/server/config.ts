@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { PublicConfig } from "../shared/types";
 
 export const APP_NAME = "recast";
-export const APP_VERSION = "0.1.3";
+export const APP_VERSION = "0.2.0";
 export const DEFAULT_PORT = 5177;
 
 const ConfigSchema = z.object({

@@ -10,8 +10,121 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tempRoot = path.join(os.tmpdir(), `recast-test-${Date.now()}`);
 const dbPath = path.join(tempRoot, "opencode.db");
 const home = path.join(tempRoot, "recast-home");
+const claudeHome = path.join(tempRoot, "claude-home");
+const codexHome = path.join(tempRoot, "codex-home");
 fs.mkdirSync(tempRoot, { recursive: true });
 createDemoDb(dbPath);
+createClaudeFixture(claudeHome);
+createCodexFixture(codexHome);
+
+function createClaudeFixture(root: string): void {
+  const project = path.join(root, "projects", "C--Projects-demo");
+  fs.mkdirSync(project, { recursive: true });
+  const session = path.join(project, "claude-demo-session.jsonl");
+  const records = [
+    {
+      type: "user",
+      uuid: "user-1",
+      parentUuid: null,
+      sessionId: "claude-demo-session",
+      timestamp: "2026-11-01T10:00:00.000Z",
+      cwd: "C:\\Projects\\demo",
+      version: "2.1.0",
+      entrypoint: "cli",
+      message: { role: "user", content: [{ type: "text", text: "Hello Claude" }] },
+    },
+    {
+      type: "assistant",
+      uuid: "assistant-1",
+      parentUuid: "user-1",
+      sessionId: "claude-demo-session",
+      timestamp: "2026-11-01T10:00:05.000Z",
+      cwd: "C:\\Projects\\demo",
+      message: {
+        model: "claude-test",
+        role: "assistant",
+        content: [{ type: "text", text: "Hello back" }],
+      },
+    },
+    { type: "custom-title", sessionId: "claude-demo-session", customTitle: "Demo Claude session" },
+  ];
+  fs.writeFileSync(session, `${records.map((record) => JSON.stringify(record)).join("\n")}\n`, "utf8");
+}
+
+function createCodexFixture(root: string): void {
+  fs.mkdirSync(path.join(root, "sessions"), { recursive: true });
+  const state = new Database(path.join(root, "state_5.sqlite"));
+  state.exec(`
+    CREATE TABLE threads (
+      id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+      source TEXT NOT NULL, model_provider TEXT NOT NULL, cwd TEXT NOT NULL, title TEXT NOT NULL,
+      truncated TEXT NOT NULL DEFAULT '', tokens_used INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0,
+      archived_at INTEGER, git_branch TEXT, cli_version TEXT NOT NULL DEFAULT '', first_user_message TEXT NOT NULL DEFAULT '',
+      model TEXT, created_at_ms INTEGER, updated_at_ms INTEGER, preview TEXT NOT NULL DEFAULT '', name TEXT,
+      is_pinned INTEGER NOT NULL DEFAULT 0, project_id TEXT, originator TEXT, sandbox_policy TEXT NOT NULL DEFAULT '',
+      approval_mode TEXT NOT NULL DEFAULT '', agent_nickname TEXT, agent_role TEXT, memory_mode TEXT NOT NULL DEFAULT 'enabled',
+      reasoning_effort TEXT, agent_path TEXT, thread_source TEXT
+    );
+  `);
+  state.prepare(
+    `INSERT INTO threads (id, rollout_path, created_at, updated_at, source, model_provider, cwd, title, tokens_used,
+      archived, cli_version, first_user_message, model, created_at_ms, updated_at_ms, preview, name, sandbox_policy,
+      approval_mode, memory_mode, originator)
+     VALUES (?, ?, ?, ?, 'cli', 'openai', ?, ?, 10, 0, '0.1.0', 'Hello Codex', 'gpt-test', ?, ?, 'Hello Codex',
+      'Demo Codex thread', '{}', 'on-request', 'enabled', 'Codex CLI')`,
+  ).run(
+    "codex-demo-thread",
+    path.join(root, "sessions", "rollout-demo.jsonl"),
+    1_790_000_000,
+    1_790_000_100,
+    "C:\\Projects\\demo",
+    "Original Codex prompt",
+    1_790_000_000_000,
+    1_790_000_100_000,
+  );
+  state.close();
+
+  const history = new Database(path.join(root, "thread_history_1.sqlite"));
+  history.exec(`
+    CREATE TABLE thread_items (
+      thread_id TEXT NOT NULL, turn_id TEXT NOT NULL, item_id TEXT NOT NULL, rollout_ordinal INTEGER NOT NULL,
+      created_at_ms INTEGER NOT NULL, item_json TEXT NOT NULL, item_type TEXT NOT NULL DEFAULT '',
+      updated_at_ordinal INTEGER NOT NULL DEFAULT 0, started_at_ms INTEGER, completed_at_ms INTEGER,
+      PRIMARY KEY (thread_id, turn_id, item_id)
+    );
+    CREATE TABLE thread_turns (
+      thread_id TEXT NOT NULL, turn_id TEXT NOT NULL, rollout_ordinal INTEGER NOT NULL, status TEXT NOT NULL,
+      error_json TEXT, started_at INTEGER, completed_at INTEGER, duration_ms INTEGER, first_user_item_id TEXT,
+      final_agent_item_id TEXT, rollout_byte_offset INTEGER, rollout_end_ordinal INTEGER,
+      rollout_end_byte_offset INTEGER, root_turn_id TEXT, PRIMARY KEY (thread_id, turn_id)
+    );
+  `);
+  const insert = history.prepare(
+    "INSERT INTO thread_items (thread_id, turn_id, item_id, rollout_ordinal, created_at_ms, item_json, item_type, updated_at_ordinal) VALUES (?, 'turn-1', ?, ?, ?, ?, ?, ?)",
+  );
+  insert.run(
+    "codex-demo-thread",
+    "item-1",
+    1,
+    1_790_000_001_000,
+    JSON.stringify({ type: "userMessage", id: "item-1", content: [{ type: "text", text: "Hello Codex" }] }),
+    "userMessage",
+    1,
+  );
+  insert.run(
+    "codex-demo-thread",
+    "item-2",
+    2,
+    1_790_000_002_000,
+    JSON.stringify({ type: "agentMessage", id: "item-2", text: "Hello from Codex" }),
+    "agentMessage",
+    2,
+  );
+  history.prepare(
+    "INSERT INTO thread_turns (thread_id, turn_id, rollout_ordinal, status) VALUES ('codex-demo-thread', 'turn-1', 1, 'completed')",
+  ).run();
+  history.close();
+}
 
 let passed = 0;
 const failures: string[] = [];
@@ -37,8 +150,11 @@ async function main(): Promise<void> {
         ...process.env,
         NODE_ENV: "test",
         RECAST_IGNORE_OPENCODE: "1",
+        RECAST_IGNORE_AGENTS: "1",
         RECAST_DB: dbPath,
         RECAST_HOME: home,
+        RECAST_CLAUDE_HOME: claudeHome,
+        RECAST_CODEX_HOME: codexHome,
         RECAST_PORT: String(port),
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -445,6 +561,89 @@ async function runTests(base: string, child: ChildProcess): Promise<void> {
   );
   check("restore leaves no journal behind", fs.readdirSync(path.dirname(dbPath)).every((name) => !/\.recast-/.test(name)), fs.readdirSync(path.dirname(dbPath)));
 
+  // ---- agent library: Claude Code ----
+  const agents = await api("/agents");
+  check("agents endpoint lists three sources", agents.body.agents?.length === 3, agents.body.agents?.map((entry: any) => entry.id));
+  check("claude fixture is detected", agents.body.agents.find((entry: any) => entry.id === "claude")?.session_count === 1);
+  check("codex fixture is detected", agents.body.agents.find((entry: any) => entry.id === "codex")?.session_count === 1);
+
+  const claudeList = await api("/agents/claude/sessions");
+  check("claude session is listed", claudeList.body.sessions?.length === 1, claudeList.body.sessions);
+  check("claude title comes from custom-title", claudeList.body.sessions?.[0]?.title === "Demo Claude session", claudeList.body.sessions?.[0]);
+  check("claude counts user and assistant", claudeList.body.sessions?.[0]?.message_count === 2, claudeList.body.sessions?.[0]);
+
+  const claudeDetail = await api("/agents/claude/sessions/claude-demo-session");
+  check("claude detail opens", claudeDetail.status === 200 && claudeDetail.body.messages?.length === 2, claudeDetail.body);
+  check("claude detail is windowed", claudeDetail.body.window?.total === 2 && claudeDetail.body.window?.offset === 0, claudeDetail.body.window);
+  const claudeUser = claudeDetail.body.messages.find((message: any) => message.role === "user");
+  const claudeEdit = await api("/agents/claude/sessions/claude-demo-session/apply", {
+    method: "POST",
+    body: JSON.stringify({
+      base_hash: claudeDetail.body.base_hash,
+      title: "Renamed Claude",
+      edits: [{ message_id: claudeUser.id, part_id: claudeUser.parts[0].id, value: "Edited hello" }],
+      allow_running: true,
+    }),
+  });
+  check("claude apply succeeds", claudeEdit.status === 200 && claudeEdit.body.verified === true, claudeEdit.body);
+  const claudeFile = path.join(claudeHome, "projects", "C--Projects-demo", "claude-demo-session.jsonl");
+  const claudeAfter = fs.readFileSync(claudeFile, "utf8");
+  check("claude text is written", claudeAfter.includes("Edited hello"));
+  check("claude title is appended", claudeAfter.includes("Renamed Claude"));
+  check("claude backup exists on disk", fs.existsSync(claudeEdit.body.backup?.path ?? ""), claudeEdit.body.backup);
+
+  const staleClaude = await api("/agents/claude/sessions/claude-demo-session/apply", {
+    method: "POST",
+    body: JSON.stringify({
+      base_hash: claudeDetail.body.base_hash,
+      edits: [{ message_id: claudeUser.id, part_id: claudeUser.parts[0].id, value: "Stale write" }],
+      allow_running: true,
+    }),
+  });
+  check("claude stale write is refused", staleClaude.status === 409 && staleClaude.body.error?.code === "AGENT_CONFLICT", staleClaude.body);
+
+  const claudeRestore = await api("/agents/backups/restore", {
+    method: "POST",
+    body: JSON.stringify({ id: claudeEdit.body.backup.id }),
+  });
+  check("claude backup restores", claudeRestore.status === 200, claudeRestore.body);
+  const claudeRestored = fs.readFileSync(claudeFile, "utf8");
+  check("claude text is restored", claudeRestored.includes("Hello Claude") && !claudeRestored.includes("Edited hello"));
+
+  // ---- agent library: Codex ----
+  const codexList = await api("/agents/codex/sessions");
+  check("codex thread is listed", codexList.body.sessions?.length === 1, codexList.body.sessions);
+  check("codex title is read", codexList.body.sessions?.[0]?.title === "Demo Codex thread", codexList.body.sessions?.[0]);
+  check("codex main thread is not a subagent", codexList.body.sessions?.[0]?.subagent === false, codexList.body.sessions?.[0]);
+
+  const codexDetail = await api("/agents/codex/sessions/codex-demo-thread");
+  check("codex detail opens", codexDetail.status === 200 && codexDetail.body.messages?.length === 2, codexDetail.body);
+  check("codex detail is windowed", codexDetail.body.window?.total === 2 && codexDetail.body.window?.offset === 0, codexDetail.body.window);
+  check(
+    "codex explains display-only edits",
+    codexDetail.status === 200 && codexDetail.body.warnings.some((warning: any) => /display-only/i.test(warning.title)),
+    codexDetail.body.warnings,
+  );
+  const codexAgent = codexDetail.body.messages.find((message: any) => message.role === "assistant");
+  const codexApply = await api("/agents/codex/sessions/codex-demo-thread/apply", {
+    method: "POST",
+    body: JSON.stringify({
+      base_hash: codexDetail.body.base_hash,
+      title: "Renamed Codex",
+      edits: [{ message_id: codexAgent.id, part_id: "text", value: "Edited from Codex" }],
+    }),
+  });
+  check("codex apply succeeds", codexApply.status === 200 && codexApply.body.verified === true, codexApply.body);
+  const codexHistory = new Database(path.join(codexHome, "thread_history_1.sqlite"), { readonly: true });
+  const codexItem = codexHistory.prepare("SELECT item_json FROM thread_items WHERE item_id = ?").get("item-2") as { item_json: string };
+  codexHistory.close();
+  check("codex history text is written", codexItem.item_json.includes("Edited from Codex"), codexItem.item_json);
+  const codexState = new Database(path.join(codexHome, "state_5.sqlite"), { readonly: true });
+  const codexThread = codexState.prepare("SELECT name FROM threads WHERE id = ?").get("codex-demo-thread") as { name: string };
+  codexState.close();
+  check("codex title is written", codexThread.name === "Renamed Codex", codexThread);
+  check("codex leaves the rollout untouched", !fs.existsSync(path.join(codexHome, "sessions", "rollout-demo.jsonl")));
+
   // Server is still healthy after all writes and the restore.
   const health = await api("/health?deep=1");
   check("database quick_check still passes", health.body.integrity === "ok", health.body.integrity);
@@ -526,3 +725,4 @@ main().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
+
