@@ -56,7 +56,7 @@ const check = process.argv.includes("--check");
 const printOnly = process.argv.includes("--print");
 
 const numberFormat = new Intl.NumberFormat("en-US");
-const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
+const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 function normalizePath(value: string): string {
   return path.resolve(value).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
