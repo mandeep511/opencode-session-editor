@@ -33,7 +33,7 @@
     "hooks:install": "node scripts/install-hooks.mjs"
   },
   "dependencies": {
-    "better-sqlite3": "^11.10.0",
+    "better-sqlite3": "^13.2.0",
     "compression": "^1.8.2",
     "express": "^4.21.2",
     "zod": "^4.6.7"
