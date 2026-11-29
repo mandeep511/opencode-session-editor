@@ -137,8 +137,8 @@ This section is generated from the local agent logs of the people who actually b
 
 | Harness | Model | Input | Output | Reasoning | Cache read | Cache write |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| OpenCode | `opencode-go/deepseek-v4.1-flash` | 4,898,861 | 961,558 | 773,912 | 719,194,624 | 0 |
-| **Total** | | **4,898,861** | **961,558** | **773,912** | **719,194,624** | **0** |
+| OpenCode | `opencode-go/deepseek-v4.1-flash` | 4,899,176 | 961,629 | 773,985 | 719,838,720 | 0 |
+| **Total** | | **4,899,176** | **961,629** | **773,985** | **719,838,720** | **0** |
 
 <sub>Window: Nov 29, 2026 to Nov 30, 2026 · sources: OpenCode. Counts are exactly what each harness recorded; cache reads are shown separately and are not double-counted in the totals above. Definitions and refresh instructions live in [docs/USAGE.md](docs/USAGE.md).</sub>
 
