@@ -92,7 +92,7 @@ export function AgentApplyDialog({ active, onClose }: { active: AgentSessionDeta
       <section className="dialog agent-apply-dialog" role="dialog" aria-modal="true" aria-labelledby="agent-apply-title">
         <header className="dialog-head">
           <div>
-            <p className="dialog-eyebrow"><SourceMark source={active.agent} size={14} /> {active.agent === "claude" ? "Claude Code" : "Codex"}</p>
+            <p className="dialog-eyebrow"><SourceMark source={active.agent} size={16} /> {active.agent === "claude" ? "Claude Code" : "Codex"}</p>
             <h2 id="agent-apply-title">Review changes</h2>
             <p className="muted">
               {changes} change{changes === 1 ? "" : "s"} staged. Nothing is written until you save.
@@ -106,7 +106,7 @@ export function AgentApplyDialog({ active, onClose }: { active: AgentSessionDeta
         <div className="agent-apply-body">
           <div className="review-context">
             <span className="context-chip">
-              <SourceMark source={active.agent} size={13} />
+              <SourceMark source={active.agent} size={16} />
               {active.agent === "claude" ? "JSONL transcript" : "SQLite history index"}
             </span>
             <span className="context-dot" aria-hidden="true" />

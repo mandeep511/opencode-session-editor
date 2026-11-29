@@ -271,7 +271,7 @@ export function AgentRail({ mobile = false }: { mobile?: boolean }) {
                       title={directory || group.project}
                     >
                       <Icon name="chevron-right" size={12} className="tree-chevron" />
-                      {source === "all" && <SourceMark source={group.agent} size={13} />}
+                      {source === "all" && <SourceMark source={group.agent} size={16} />}
                       <Icon name="folder" size={14} className="tree-folder" />
                       <span className="tree-project-name">{group.project}</span>
                       {!openGroup && busy && (
@@ -355,7 +355,7 @@ export function AgentRail({ mobile = false }: { mobile?: boolean }) {
                       <span className="session-title">{row.title || "Untitled session"}</span>
                       <span className="session-meta">
                         {(source === "all" || source === "opencode") && (
-                          <SourceMark source={row.agent} size={13} className="agent-meta-mark" />
+                          <SourceMark source={row.agent} size={15} className="agent-meta-mark" />
                         )}
                         <span className="session-project">
                           <Icon name="folder" size={10} />

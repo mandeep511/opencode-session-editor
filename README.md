@@ -227,3 +227,5 @@ Do not test destructive paths against your only OpenCode database. `npm run demo
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
+
+OpenCode, Claude, and Codex are trademarks of their respective owners. Their marks are used only to identify the local source being read; Recast is not affiliated with any of them. Provenance for the inlined paths is in [`src/web/brand/README.md`](src/web/brand/README.md).

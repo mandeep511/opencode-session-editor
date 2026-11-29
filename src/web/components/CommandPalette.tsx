@@ -207,7 +207,7 @@ export function CommandPalette() {
                     onClick={() => runAt(position)}
                     onMouseEnter={() => setIndex(position)}
                   >
-                    <span className="palette-icon"><SourceMark source={session.agent} size={16} /></span>
+                    <span className="palette-icon"><SourceMark source={session.agent} size={18} /></span>
                     <span className="palette-label">
                       {session.title}
                       <span className="palette-sub">{session.project} · {relativeTime(session.updated)}</span>

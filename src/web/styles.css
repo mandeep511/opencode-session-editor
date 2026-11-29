@@ -1810,20 +1810,20 @@ ul, ol, dl, dd { margin: 0; padding: 0; list-style: none; }
 
 /* ---------- agent library ---------- */
 :root {
-  --source-opencode: #245243;
-  --source-opencode-soft: #dbe7df;
-  --source-claude: #8a5236;
-  --source-claude-soft: #f0e2d8;
-  --source-codex: #405a6d;
-  --source-codex-soft: #dde6ec;
+  --source-opencode: #161616;
+  --source-opencode-soft: #ececec;
+  --source-claude: #d97757;
+  --source-claude-soft: #f5e3da;
+  --source-codex: #3941ff;
+  --source-codex-soft: #e5e7ff;
 }
 [data-theme="dark"] {
-  --source-opencode: #8ec4aa;
-  --source-opencode-soft: #1e3228;
-  --source-claude: #d8a184;
+  --source-opencode: #f2f3ee;
+  --source-opencode-soft: #262a24;
+  --source-claude: #e58d6d;
   --source-claude-soft: #33231b;
-  --source-codex: #a3bccd;
-  --source-codex-soft: #1c2a33;
+  --source-codex: #aab4ff;
+  --source-codex-soft: #1f2340;
 }
 
 .source-mark {
@@ -1831,25 +1831,19 @@ ul, ol, dl, dd { margin: 0; padding: 0; list-style: none; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-soft);
   border-radius: 6px;
   background: var(--surface);
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 7.5px;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  line-height: 1;
 }
-.source-mark[data-source="opencode"] { color: var(--source-opencode); border-color: color-mix(in oklab, var(--source-opencode) 34%, var(--line)); background: var(--source-opencode-soft); }
-.source-mark[data-source="claude"] { color: var(--source-claude); border-color: color-mix(in oklab, var(--source-claude) 32%, var(--line)); background: var(--source-claude-soft); }
-.source-mark[data-source="codex"] { color: var(--source-codex); border-color: color-mix(in oklab, var(--source-codex) 32%, var(--line)); background: var(--source-codex-soft); }
+.source-mark[data-source="opencode"] { color: var(--source-opencode); border-color: color-mix(in oklab, var(--source-opencode) 18%, var(--line)); background: var(--source-opencode-soft); }
+.source-mark[data-source="claude"] { color: var(--source-claude); border-color: color-mix(in oklab, var(--source-claude) 28%, var(--line)); background: var(--source-claude-soft); }
+.source-mark[data-source="codex"] { color: var(--source-codex); border-color: color-mix(in oklab, var(--source-codex) 24%, var(--line)); background: var(--source-codex-soft); }
 .source-mark[data-source="all"] { color: var(--muted); background: var(--surface-2); }
-.source-letters { transform: translateY(0.5px); }
-.source-dots { display: inline-flex; gap: 2px; }
-.source-dots span { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
-.source-dots span:nth-child(2) { opacity: 0.62; }
-.source-dots span:nth-child(3) { opacity: 0.34; }
+.source-mark svg { display: block; }
+.source-cluster { display: grid; grid-template-columns: repeat(2, auto); grid-template-rows: repeat(2, auto); align-items: center; justify-items: center; }
+.source-cluster svg:nth-child(1) { color: var(--source-opencode); }
+.source-cluster svg:nth-child(2) { color: var(--source-claude); }
+.source-cluster svg:nth-child(3) { color: var(--source-codex); grid-column: 1 / span 2; justify-self: center; }
 
 .source-picker { position: relative; flex: none; }
 .source-trigger {

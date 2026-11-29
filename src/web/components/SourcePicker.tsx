@@ -104,7 +104,7 @@ export function SourcePicker() {
           }
         }}
       >
-        <SourceMark source={source} size={21} />
+        <SourceMark source={source} size={28} />
         <span className="source-trigger-text">
           <span className="source-trigger-label">{label}</span>
           <span className="source-trigger-meta">
@@ -125,7 +125,7 @@ export function SourcePicker() {
             className="source-option"
             onClick={() => choose(ALL)}
           >
-            <SourceMark source={ALL} size={24} />
+            <SourceMark source={ALL} size={26} />
             <span className="source-option-main">
               <span className="source-option-name">All agents</span>
               <span className="source-option-detail">One timeline across every source</span>
@@ -146,7 +146,7 @@ export function SourcePicker() {
               data-missing={agent.status === "missing" || undefined}
               onClick={() => choose(agent.id)}
             >
-              <SourceMark source={agent.id} size={24} />
+              <SourceMark source={agent.id} size={26} />
               <span className="source-option-main">
                 <span className="source-option-name">
                   {agent.name}

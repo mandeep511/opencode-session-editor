@@ -59,7 +59,7 @@ export function AgentBackupsDialog() {
               <div className="backup-row" key={backup.id} data-selected={restore?.id === backup.id || undefined}>
                 <div className="backup-main">
                   <div className="backup-line">
-                    <SourceMark source={backup.agent} size={16} />
+                    <SourceMark source={backup.agent} size={18} />
                     <span className="agent-backup-source">{backup.agent === "claude" ? "Claude Code" : "Codex"}</span>
                     {position === 0 && <span className="chip chip-quiet">latest</span>}
                     <span className="chip" data-tone={backup.integrity === "ok" ? "ok" : "danger"}>

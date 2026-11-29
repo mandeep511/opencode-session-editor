@@ -14,6 +14,8 @@
   `/codex/<id>`, `/opencode/<id>`), browser Back and Forward work, the top bar
   has history arrows, `Alt+←` / `Alt+→` work, deep links reload, and staged
   work opens a guard before the route changes.
+- Source avatars are the actual OpenCode, Claude, and Codex marks. **All agents**
+  is a three-mark cluster, not an unexplained ellipsis.
 - Claude Code sessions are read from the real JSONL transcripts under
   `~/.claude/projects`, merged with Desktop metadata from
   `%APPDATA%\Claude\claude-code-sessions`. Titles come from Claude's own

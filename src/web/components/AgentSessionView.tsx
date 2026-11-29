@@ -117,7 +117,7 @@ export function AgentSessionView({ mobile = false }: { mobile?: boolean }) {
           </div>
           <div className="mobile-bar-meta">
             <span className="agent-mobile-source">
-              <SourceMark source={active.agent} size={12} />
+              <SourceMark source={active.agent} size={14} />
               {active.agent === "claude" ? "Claude Code" : "Codex"}
             </span>
             <span aria-hidden="true">·</span>
@@ -132,7 +132,7 @@ export function AgentSessionView({ mobile = false }: { mobile?: boolean }) {
           <div className="doc-head-inner">
             <div className="doc-topline">
               <div className="doc-crumbs">
-                <SourceMark source={active.agent} size={15} />
+                <SourceMark source={active.agent} size={17} />
                 <span>{active.agent === "claude" ? "Claude Code" : "Codex"}</span>
                 <Icon name="chevron-right" size={11} />
                 <span className="agent-crumb-project">{active.project}</span>
@@ -195,7 +195,7 @@ export function AgentSessionView({ mobile = false }: { mobile?: boolean }) {
             </div>
 
             <div className="doc-meta">
-              <span className="agent-source-label"><SourceMark source={active.agent} size={13} />{active.source_kind === "desktop" ? "Desktop" : active.source_kind === "ide" ? "IDE" : "CLI"}</span>
+              <span className="agent-source-label"><SourceMark source={active.agent} size={15} />{active.source_kind === "desktop" ? "Desktop" : active.source_kind === "ide" ? "IDE" : "CLI"}</span>
               <span aria-hidden="true">·</span>
               <span>{formatCount(active.window.total)} entries</span>
               <span aria-hidden="true">·</span>

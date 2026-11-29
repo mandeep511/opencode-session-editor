@@ -32,7 +32,7 @@ export function AgentHome({ mobile = false }: { mobile?: boolean }) {
   return (
     <div className={mobile ? "agent-empty mobile-agent-empty" : "agent-empty"}>
       <div className="agent-empty-inner">
-        <SourceMark source={source} size={34} />
+        <SourceMark source={source} size={44} />
         <p className="agent-empty-eyebrow">
           {source === "all" ? "All agents" : agent?.name ?? "Agent"}
         </p>
@@ -52,7 +52,7 @@ export function AgentHome({ mobile = false }: { mobile?: boolean }) {
             {visible.map((entry) => (
               <li key={entry.id}>
                 <button onClick={() => navigate({ source: entry.id, sessionId: null })}>
-                  <SourceMark source={entry.id} size={18} />
+                  <SourceMark source={entry.id} size={20} />
                   <span>{entry.name}</span>
                   <span className="muted">{formatCount(entry.session_count)}</span>
                   {entry.last_activity && <span className="agent-empty-time">{relativeTime(entry.last_activity)}</span>}
