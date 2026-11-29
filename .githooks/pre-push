@@ -1,0 +1,25 @@
+#!/bin/sh
+# Refresh the generated README ledger before publishing. Abort when the update
+# produced a diff so the numbers can be reviewed and committed deliberately.
+if [ "$RECAST_SKIP_USAGE_HOOK" = "1" ]; then
+  exit 0
+fi
+
+if [ ! -d node_modules ]; then
+  exit 0
+fi
+
+if ! npm run usage:update; then
+  echo "pre-push: the usage ledger could not be refreshed" >&2
+  exit 1
+fi
+
+if ! git diff --quiet -- README.md docs/usage.json; then
+  echo "" >&2
+  echo "pre-push: README.md and/or docs/usage.json were refreshed." >&2
+  echo "Review the diff, commit it, and push again." >&2
+  echo "Set RECAST_SKIP_USAGE_HOOK=1 to push without refreshing." >&2
+  exit 1
+fi
+
+exit 0

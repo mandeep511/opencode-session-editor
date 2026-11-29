@@ -1,0 +1,10 @@
+{
+  "GET /status (warm)": { "p50": 25, "p95": 80 },
+  "GET /sessions?q=": { "p50": 60, "p95": 150 },
+  "GET /sessions?q=benchmark": { "p50": 60, "p95": 150 },
+  "GET /projects": { "p50": 40, "p95": 100 },
+  "GET /session/:id (manifest)": { "p50": 80, "p95": 250 },
+  "GET /session/:id/messages": { "p50": 60, "p95": 150 },
+  "GET /session/:id/search": { "p50": 80, "p95": 200 },
+  "POST /validate (title edit, 450ms apart)": { "p50": 50, "p95": 150 }
+}

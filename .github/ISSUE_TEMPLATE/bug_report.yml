@@ -1,0 +1,67 @@
+name: Bug report
+description: Something failed, looked wrong, or blocked a write.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Redact absolute paths, session ids, tokens, and
+        message bodies. Do not test destructive paths against your only
+        OpenCode database.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The actual result, including the exact error or check text.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction
+      description: Steps, using `npm run demo` or a copy where possible.
+      placeholder: |
+        1. Run npm start
+        2. Open ...
+        3. Stage ...
+        4. Apply
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Recast and OpenCode versions
+      description: From `GET /api/status` or the app header.
+    validations:
+      required: true
+  - type: dropdown
+    id: safety
+    attributes:
+      label: Did the live database change?
+      options:
+        - "No, the write was blocked"
+        - "No, I only viewed"
+        - "Yes, and I have a snapshot"
+        - "Yes, and I need recovery help"
+    validations:
+      required: true
+  - type: textarea
+    id: checks
+    attributes:
+      label: Check output
+      description: Paste the Checks panel or the error code. Redact paths and ids.
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed secrets, absolute paths, session ids, and message bodies.
+          required: true
+        - label: I did not open a public issue for a suspected data-safety vulnerability.
+          required: true
