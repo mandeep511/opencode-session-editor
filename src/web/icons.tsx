@@ -37,6 +37,8 @@ export type IconName =
   | "download"
   | "message"
   | "layers"
+  | "list"
+  | "tree"
   | "more";
 
 const PATHS: Record<IconName, string[]> = {
@@ -76,6 +78,8 @@ const PATHS: Record<IconName, string[]> = {
   download: ["M12 3v12", "m7 10 5 5 5-5", "M4 20h16"],
   message: ["M4 5h16v11H9l-5 4V5Z"],
   layers: ["m12 3 9 5-9 5-9-5 9-5Z", "m3 13 9 5 9-5", "m3 17 9 5 9-5"],
+  list: ["M4 6h.01", "M4 12h.01", "M4 18h.01", "M9 6h11", "M9 12h11", "M9 18h11"],
+  tree: ["M3 11h5v4H3z", "M13 4h8v4h-8z", "M13 16h8v4h-8z", "M8 13h2.5V6H13", "M10.5 13v5H13"],
   more: ["M5 12h.01", "M12 12h.01", "M19 12h.01"],
 };
 

@@ -125,3 +125,18 @@ export function pathTail(value: string, segments = 2): string {
   const parts = value.split(/[\\/]/).filter(Boolean);
   return parts.slice(-segments).join("\\");
 }
+
+/**
+ * OpenCode often stores a project worktree without a display name, so the raw
+ * value in a session row is a full path. The folder is the scannable part; the
+ * full path stays available as a tooltip.
+ */
+export function projectLabel(
+  name: string | null | undefined,
+  worktree: string | null | undefined,
+): string {
+  const trimmed = name?.trim();
+  if (trimmed) return trimmed;
+  if (!worktree) return "Unknown project";
+  return fileName(worktree) || worktree;
+}

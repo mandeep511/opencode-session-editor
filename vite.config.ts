@@ -14,7 +14,9 @@ export default defineConfig({
     port: 5173,
     strictPort: false,
     proxy: {
-      "/api": {
+      // `/api/` keeps the dev server from swallowing the client module
+      // `./api` (served as `/api.ts`) with the API proxy.
+      "/api/": {
         target: "http://127.0.0.1:5177",
         changeOrigin: false,
       },

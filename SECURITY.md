@@ -4,7 +4,7 @@ Recast writes to a live database. Data-loss and corruption reports get priority.
 
 ## Report privately
 
-Use GitHub's [private vulnerability reporting](https://github.com/mandeep511/recast/security/advisories/new).
+Use GitHub's [private vulnerability reporting](https://github.com/mandeep511/opencode-session-editor/security/advisories/new).
 Please do not open a public issue for a suspected data-safety problem.
 
 Include:

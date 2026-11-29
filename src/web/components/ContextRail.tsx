@@ -7,6 +7,7 @@ import {
   formatDateTime,
   formatCount,
   modelLabel,
+  projectLabel,
   relativeTime,
   shortHash,
   truncate,
@@ -45,7 +46,7 @@ export function ContextRail() {
       <section className="context-section">
         <h2 className="context-title">Session</h2>
         <dl className="context-facts">
-          <div><dt>Project</dt><dd>{manifest.project.name || manifest.project.worktree}</dd></div>
+          <div><dt>Project</dt><dd>{projectLabel(manifest.project.name, manifest.project.worktree)}</dd></div>
           <div><dt>Folder</dt><dd className="mono" title={session.directory}>{truncate(session.directory, 34)}</dd></div>
           <div><dt>Model</dt><dd>{truncate(modelLabel(session.model), 30)}</dd></div>
           <div><dt>Cost</dt><dd>{formatCost(session.cost)}</dd></div>

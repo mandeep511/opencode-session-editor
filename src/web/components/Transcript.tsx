@@ -1,8 +1,9 @@
-import { useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useMemo, useState } from "react";
 import type { DraftMessage, DraftPart, Issue, Json, MessageDetail, Part } from "../../shared/types";
 import { MESSAGE_TYPE_LABEL, PART_TYPE_LABEL } from "../../shared/fields";
 import { useActions, useAppState, useHasEdits } from "../store";
 import { Icon } from "../icons";
+import { Menu } from "./Menu";
 import {
   formatCost,
   formatCount,
@@ -11,6 +12,7 @@ import {
   formatTime,
   modelLabel,
   prettyJson,
+  projectLabel,
   truncate,
 } from "../format";
 
@@ -171,7 +173,7 @@ function SessionHeader() {
         <div className="doc-topline">
           <div className="doc-crumbs">
             <button className="crumb" onClick={() => actions.setFields("project")}>
-              {manifest.project.name || manifest.project.worktree}
+              {projectLabel(manifest.project.name, manifest.project.worktree)}
             </button>
             <Icon name="chevron-right" size={12} />
             <span className="crumb-current">{session.slug}</span>
@@ -185,21 +187,20 @@ function SessionHeader() {
             <button className="icon-btn" onClick={actions.redo} disabled={futureLength === 0} aria-label="Redo" title="Redo (Ctrl+Shift+Z)">
               <Icon name="redo" size={15} />
             </button>
-            <details className="header-menu">
-              <summary className="icon-btn" aria-label="Session menu" title="Session menu">
-                <Icon name="more" size={16} />
-              </summary>
-              <div className="menu-pop">
-                <button onClick={() => actions.setFields("session")}><Icon name="sliders" size={14} /> Session fields</button>
-                <button onClick={() => actions.setFields("project")}><Icon name="folder" size={14} /> Project fields</button>
-                <button onClick={() => actions.setFields("instructions")}><Icon name="book" size={14} /> Memories</button>
-                <button onClick={() => actions.openInspector("history")}><Icon name="clock" size={14} /> History</button>
-                <button onClick={() => void actions.reloadSession(true)}><Icon name="refresh" size={14} /> Reload from database</button>
-                <button onClick={() => { void navigator.clipboard.writeText(session.id); actions.notify("ok", "Session id copied"); }}>
-                  <Icon name="copy" size={14} /> Copy session id
-                </button>
-              </div>
-            </details>
+            <Menu label="Session menu" iconSize={16}>
+              {(close) => (
+                <>
+                  <button role="menuitem" onClick={() => { close(); actions.setFields("session"); }}><Icon name="sliders" size={14} /> Session fields</button>
+                  <button role="menuitem" onClick={() => { close(); actions.setFields("project"); }}><Icon name="folder" size={14} /> Project fields</button>
+                  <button role="menuitem" onClick={() => { close(); actions.setFields("instructions"); }}><Icon name="book" size={14} /> Memories</button>
+                  <button role="menuitem" onClick={() => { close(); actions.openInspector("history"); }}><Icon name="clock" size={14} /> History</button>
+                  <button role="menuitem" onClick={() => { close(); void actions.reloadSession(true); }}><Icon name="refresh" size={14} /> Reload from database</button>
+                  <button role="menuitem" onClick={() => { close(); void navigator.clipboard.writeText(session.id); actions.notify("ok", "Session id copied"); }}>
+                    <Icon name="copy" size={14} /> Copy session id
+                  </button>
+                </>
+              )}
+            </Menu>
             {hasEdits && (
               <button
                 className="review-button"
@@ -340,11 +341,6 @@ function MessageRow({
     actions.notify("ok", "Message JSON copied");
   };
   const requestDelete = () => setConfirmDelete(true);
-  const menuAction = (event: ReactMouseEvent<HTMLButtonElement>, run: () => void) => {
-    const details = event.currentTarget.closest("details");
-    if (details) details.open = false;
-    run();
-  };
 
   return (
     <article
@@ -390,32 +386,31 @@ function MessageRow({
               <Icon name="trash" size={14} />
             </button>
           </div>
-          <details className="message-menu">
-            <summary className="icon-btn" aria-label="Message actions">
-              <Icon name="more" size={16} />
-            </summary>
-            <div className="menu-pop message-pop">
-              {staged && (
-                <button onClick={(event) => menuAction(event, () => actions.discardMessage(message.id))}>
-                  <Icon name="undo" size={14} /> Discard edit
+          <Menu className="message-menu" popClassName="message-pop" label="Message actions">
+            {(close) => (
+              <>
+                {staged && (
+                  <button role="menuitem" onClick={() => { close(); actions.discardMessage(message.id); }}>
+                    <Icon name="undo" size={14} /> Discard edit
+                  </button>
+                )}
+                {canEditText && !hasParts && (
+                  <button role="menuitem" onClick={() => { close(); toggleText(); }}>
+                    <Icon name="pencil" size={14} /> Edit text
+                  </button>
+                )}
+                <button role="menuitem" onClick={() => { close(); toggleRaw(); }}>
+                  <Icon name="terminal" size={14} /> Edit JSON
                 </button>
-              )}
-              {canEditText && !hasParts && (
-                <button onClick={(event) => menuAction(event, toggleText)}>
-                  <Icon name="pencil" size={14} /> Edit text
+                <button role="menuitem" onClick={() => { close(); copyJson(); }}>
+                  <Icon name="copy" size={14} /> Copy JSON
                 </button>
-              )}
-              <button onClick={(event) => menuAction(event, toggleRaw)}>
-                <Icon name="terminal" size={14} /> Edit JSON
-              </button>
-              <button onClick={(event) => menuAction(event, copyJson)}>
-                <Icon name="copy" size={14} /> Copy JSON
-              </button>
-              <button className="menu-danger" onClick={(event) => menuAction(event, requestDelete)}>
-                <Icon name="trash" size={14} /> Delete message
-              </button>
-            </div>
-          </details>
+                <button role="menuitem" className="menu-danger" onClick={() => { close(); requestDelete(); }}>
+                  <Icon name="trash" size={14} /> Delete message
+                </button>
+              </>
+            )}
+          </Menu>
         </header>
 
         {confirmDelete && (

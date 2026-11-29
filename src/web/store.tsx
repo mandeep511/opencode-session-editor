@@ -45,6 +45,7 @@ export type ApplyPhase =
 
 export type FieldsPanel = "session" | "project" | "instructions" | null;
 export type Theme = "light" | "dark";
+export type SessionView = "list" | "tree";
 export type InspectorTab = "changes" | "checks" | "history";
 
 export interface AppState {
@@ -56,6 +57,8 @@ export interface AppState {
   projects: ProjectSummary[];
   query: string;
   projectFilter: string | null;
+  view: SessionView;
+  collapsedProjects: string[];
   activeId: string | null;
   pendingSelect: string | null;
   manifest: SessionManifest | null;
@@ -90,6 +93,7 @@ export interface AppState {
 
 const PAGE = 60;
 const THEME_KEY = "recast-theme";
+const VIEW_KEY = "recast-session-view";
 
 function initialTheme(): Theme {
   try {
@@ -99,6 +103,16 @@ function initialTheme(): Theme {
   } catch {
     return "light";
   }
+}
+
+function initialView(): SessionView {
+  try {
+    const saved = localStorage.getItem(VIEW_KEY);
+    if (saved === "list" || saved === "tree") return saved;
+  } catch {
+    // storage may be unavailable; the default still works
+  }
+  return "tree";
 }
 
 function defaultApplyForm(branch: string): ApplyForm {
@@ -115,6 +129,7 @@ function defaultApplyForm(branch: string): ApplyForm {
 }
 
 const initialThemeValue = initialTheme();
+const initialViewValue = initialView();
 
 let state: AppState = {
   boot: null,
@@ -125,6 +140,8 @@ let state: AppState = {
   projects: [],
   query: "",
   projectFilter: null,
+  view: initialViewValue,
+  collapsedProjects: [],
   activeId: null,
   pendingSelect: null,
   manifest: null,
@@ -491,6 +508,9 @@ export interface Actions {
   refreshAll: () => Promise<void>;
   setQuery: (query: string) => void;
   setProjectFilter: (filter: string | null) => void;
+  setView: (view: SessionView) => void;
+  toggleProject: (id: string) => void;
+  setAllProjectsCollapsed: (collapsed: boolean) => void;
   selectSession: (id: string) => void;
   confirmSelect: () => void;
   cancelSelect: () => void;
@@ -555,6 +575,25 @@ export const actions: Actions = {
   },
 
   setProjectFilter: (filter) => setState({ projectFilter: filter }),
+
+  setView: (view) => {
+    try { localStorage.setItem(VIEW_KEY, view); } catch { /* storage may be unavailable */ }
+    setState({ view });
+  },
+
+  toggleProject: (id) => {
+    const collapsed = getState().collapsedProjects;
+    setState({
+      collapsedProjects: collapsed.includes(id)
+        ? collapsed.filter((value) => value !== id)
+        : [...collapsed, id],
+    });
+  },
+
+  setAllProjectsCollapsed: (collapsed) => {
+    const ids = [...new Set(getState().sessions.map((session) => session.project_id))];
+    setState({ collapsedProjects: collapsed ? ids : [] });
+  },
 
   selectSession: (id) => {
     const current = getState();

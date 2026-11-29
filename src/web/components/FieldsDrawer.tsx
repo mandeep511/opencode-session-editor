@@ -4,7 +4,7 @@ import { PROJECT_FIELDS, SESSION_FIELDS, SESSION_GROUPS } from "../../shared/fie
 import type { InstructionEntry, Instructions, Json, ProjectDirectory } from "../../shared/types";
 import { useActions, useAppState } from "../store";
 import { Icon } from "../icons";
-import { formatDateTime, prettyJson, summarizeValue } from "../format";
+import { formatDateTime, prettyJson, projectLabel, summarizeValue } from "../format";
 
 const SESSION_DEFAULT_OPEN = new Set(["Identity", "Location", "Model"]);
 const SESSION_BY_GROUP = new Map<string, FieldMeta[]>();
@@ -383,7 +383,7 @@ function SessionFields() {
                         onChange={(event) => actions.stageSession(field.key, event.target.value)}
                       >
                         {projects.map(({ project }) => (
-                          <option key={project.id} value={project.id}>{project.name || project.worktree}</option>
+                          <option key={project.id} value={project.id}>{projectLabel(project.name, project.worktree)}</option>
                         ))}
                       </select>
                     ) : undefined}

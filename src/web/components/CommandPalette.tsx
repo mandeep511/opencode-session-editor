@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { useActions, useAppState, useHasEdits } from "../store";
 import { Icon, type IconName } from "../icons";
-import { relativeTime, truncate } from "../format";
+import { relativeTime, projectLabel, truncate } from "../format";
+import { shortcut } from "../media";
 
 interface Command {
   id: string;
@@ -26,15 +27,15 @@ export function CommandPalette() {
   const commands = useMemo<Command[]>(() => {
     const close = () => actions.setPaletteOpen(false);
     return [
-      { id: "apply", label: "Review and apply staged changes", hint: "Ctrl+S", icon: "git-commit", run: () => { close(); actions.openApply(); }, disabled: !hasEdits },
+      { id: "apply", label: "Review and apply staged changes", hint: shortcut("S"), icon: "git-commit", run: () => { close(); actions.openApply(); }, disabled: !hasEdits },
       { id: "reload", label: "Reload this session from the database", icon: "refresh", run: () => { close(); void actions.reloadSession(true); } },
-      { id: "undo", label: "Undo last staged edit", hint: "Ctrl+Z", icon: "undo", run: () => { close(); actions.undo(); }, disabled: pastLength === 0 },
-      { id: "redo", label: "Redo staged edit", hint: "Ctrl+Shift+Z", icon: "redo", run: () => { close(); actions.redo(); }, disabled: futureLength === 0 },
+      { id: "undo", label: "Undo last staged edit", hint: shortcut("Z"), icon: "undo", run: () => { close(); actions.undo(); }, disabled: pastLength === 0 },
+      { id: "redo", label: "Redo staged edit", hint: shortcut("Shift+Z"), icon: "redo", run: () => { close(); actions.redo(); }, disabled: futureLength === 0 },
       { id: "session-fields", label: "Edit session fields", icon: "sliders", run: () => { close(); actions.setFields("session"); } },
       { id: "project-fields", label: "Edit project fields and folders", icon: "folder", run: () => { close(); actions.setFields("project"); } },
       { id: "memories", label: "Edit memories and instructions", icon: "book", run: () => { close(); actions.setFields("instructions"); } },
       { id: "history", label: "Open commit history", icon: "clock", run: () => { close(); actions.setTab("history"); } },
-      { id: "snapshots", label: "Open snapshots", hint: "Ctrl+B", icon: "layers", run: () => { close(); actions.setBackupsOpen(true); } },
+      { id: "snapshots", label: "Open snapshots", hint: shortcut("B"), icon: "layers", run: () => { close(); actions.setBackupsOpen(true); } },
       { id: "snapshot-now", label: "Create a database snapshot now", icon: "download", run: () => { close(); void actions.createBackup(); } },
       { id: "settings", label: "Open settings", icon: "sliders", run: () => { close(); actions.setSettingsOpen(true); } },
       { id: "theme", label: `Switch to ${theme === "light" ? "dark" : "light"} theme`, icon: theme === "light" ? "moon" : "sun", run: () => { close(); actions.toggleTheme(); } },
@@ -83,7 +84,7 @@ export function CommandPalette() {
 
   return (
     <div className="scrim palette-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) actions.setPaletteOpen(false); }}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div className="palette" role="dialog" aria-modal="true" aria-label="Command palette" onKeyDown={(event) => { if (event.key === "Escape") actions.setPaletteOpen(false); }}>
         <div className="palette-input">
           <Icon name="search" size={17} />
           <input
@@ -139,7 +140,7 @@ export function CommandPalette() {
                     <span className="palette-icon"><Icon name="message" size={15} /></span>
                     <span className="palette-label">
                       {session.title || "Untitled session"}
-                      <span className="palette-sub">{session.project_name || session.project_worktree} · {relativeTime(session.time_updated)}</span>
+                      <span className="palette-sub">{projectLabel(session.project_name, session.project_worktree)} · {relativeTime(session.time_updated)}</span>
                     </span>
                     <span className="palette-meta">{truncate(session.slug, 18)}</span>
                   </button>

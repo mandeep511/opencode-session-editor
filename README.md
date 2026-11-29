@@ -5,11 +5,11 @@
 <h1 align="center">Recast</h1>
 
 <p align="center">
-  <em>A local editor for the conversations you wish you could fix.</em>
+  <em>Edit your OpenCode sessions safely — messages, tools, titles, and costs, with snapshots and undo.</em>
 </p>
 
 <p align="center">
-  <a href="https://github.com/mandeep511/recast/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/mandeep511/recast/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/mandeep511/opencode-session-editor/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/mandeep511/opencode-session-editor/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-245243"></a>
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520.11-245243">
   <img alt="OpenCode" src="https://img.shields.io/badge/edits-opencode.db-191c16">
@@ -66,7 +66,7 @@ Nothing is a mystery mutation. Every change is a diff, a snapshot, a commit, and
   <img src="docs/media/mobile-session.png" width="235" alt="Recast mobile conversation reader">
 </p>
 
-Desktop gives the conversation room: a session rail, a centred reading column, and — on wide screens — a ledger rail with facts, recent commits, checks, and the latest snapshot. Changes open as a side panel when you ask for them.
+Desktop gives the conversation room: a session rail that switches between a flat list and a collapsible project tree, a centred reading column, and — on wide screens — a ledger rail with facts, recent commits, checks, and the latest snapshot. Changes open as a side panel when you ask for them.
 
 Mobile is a different shell, not a squeezed desktop. A full-screen session list, one reader with a compact title bar, a bottom dock for **Fields · Review · History**, full-screen sheets, and one `⋯` menu per message.
 
@@ -103,12 +103,12 @@ This section is generated from the local agent logs of the people who actually b
 
 ### The token ledger
 
-4 sessions in this checkout moved 383M tokens through 1 model. Cache reads dominate, which is what a long agent loop actually looks like.
+4 sessions in this checkout moved 407M tokens through 1 model. Cache reads dominate, which is what a long agent loop actually looks like.
 
 | Harness | Model | Input | Output | Reasoning | Cache read | Cache write |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| OpenCode | `opencode-go/deepseek-v4.1-flash` | 2,198,093 | 550,210 | 445,968 | 380,066,176 | 0 |
-| **Total** | | **2,198,093** | **550,210** | **445,968** | **380,066,176** | **0** |
+| OpenCode | `opencode-go/deepseek-v4.1-flash` | 2,405,893 | 586,502 | 482,446 | 403,846,528 | 0 |
+| **Total** | | **2,405,893** | **586,502** | **482,446** | **403,846,528** | **0** |
 
 <sub>Window: Nov 29, 2026 · sources: OpenCode. Counts are exactly what each harness recorded; cache reads are shown separately and are not double-counted in the totals above. Definitions and refresh instructions live in [docs/USAGE.md](docs/USAGE.md).</sub>
 

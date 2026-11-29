@@ -2,9 +2,10 @@ import { useState } from "react";
 import type { Issue } from "../../shared/types";
 import { useActions, useAppState, useHasEdits } from "../store";
 import { Icon, RecastMark } from "../icons";
-import { formatCount, formatCost, relativeTime, truncate } from "../format";
+import { formatCount, formatCost, projectLabel, relativeTime, truncate } from "../format";
 import { Transcript } from "./Transcript";
 import { Inspector } from "./Inspector";
+import { Menu } from "./Menu";
 
 const NO_ISSUES: Issue[] = [];
 const SKELETON_ROWS = ["first", "second", "third", "fourth", "fifth"] as const;
@@ -90,7 +91,7 @@ function MobileHome() {
             data-active={projectFilter === project.id || undefined}
             onClick={() => actions.setProjectFilter(project.id)}
           >
-            {truncate(project.name || project.worktree, 18)}
+            {truncate(projectLabel(project.name, project.worktree), 18)}
             <span>{session_count}</span>
           </button>
         ))}
@@ -121,7 +122,7 @@ function MobileHome() {
               <span className="mobile-session-time">{relativeTime(session.time_updated)}</span>
             </span>
             <span className="mobile-session-meta">
-              <span>{session.project_name || session.project_worktree}</span>
+              <span>{projectLabel(session.project_name, session.project_worktree)}</span>
               <span className="session-dot" aria-hidden="true">·</span>
               <span>{formatCount(session.message_count)} {session.message_count === 1 ? "message" : "messages"}</span>
               {session.cost > 0 && <span>{formatCost(session.cost)}</span>}
@@ -192,23 +193,22 @@ function MobileSessionBar() {
             {hasEdits && <span className="stage-dot" aria-label="Staged changes" />}
           </button>
         )}
-        <details className="header-menu mobile-menu">
-          <summary className="icon-btn" aria-label="Session actions">
-            <Icon name="more" size={18} />
-          </summary>
-          <div className="menu-pop">
-            <button onClick={() => actions.setFields("session")}><Icon name="sliders" size={14} /> Session fields</button>
-            <button onClick={() => actions.setFields("project")}><Icon name="folder" size={14} /> Project fields</button>
-            <button onClick={() => actions.setFields("instructions")}><Icon name="book" size={14} /> Memories</button>
-            <button onClick={() => void actions.reloadSession(true)}><Icon name="refresh" size={14} /> Reload session</button>
-            <button onClick={actions.toggleTheme}><Icon name={theme === "light" ? "moon" : "sun"} size={14} /> {theme === "light" ? "Dark theme" : "Light theme"}</button>
-            <button onClick={() => actions.setBackupsOpen(true)}><Icon name="layers" size={14} /> Snapshots</button>
-            <button onClick={() => actions.setSettingsOpen(true)}><Icon name="sliders" size={14} /> Settings</button>
-          </div>
-        </details>
+        <Menu className="mobile-menu" label="Session actions" iconSize={18}>
+          {(close) => (
+            <>
+              <button role="menuitem" onClick={() => { close(); actions.setFields("session"); }}><Icon name="sliders" size={14} /> Session fields</button>
+              <button role="menuitem" onClick={() => { close(); actions.setFields("project"); }}><Icon name="folder" size={14} /> Project fields</button>
+              <button role="menuitem" onClick={() => { close(); actions.setFields("instructions"); }}><Icon name="book" size={14} /> Memories</button>
+              <button role="menuitem" onClick={() => { close(); void actions.reloadSession(true); }}><Icon name="refresh" size={14} /> Reload session</button>
+              <button role="menuitem" onClick={() => { close(); actions.toggleTheme(); }}><Icon name={theme === "light" ? "moon" : "sun"} size={14} /> {theme === "light" ? "Dark theme" : "Light theme"}</button>
+              <button role="menuitem" onClick={() => { close(); actions.setBackupsOpen(true); }}><Icon name="layers" size={14} /> Snapshots</button>
+              <button role="menuitem" onClick={() => { close(); actions.setSettingsOpen(true); }}><Icon name="sliders" size={14} /> Settings</button>
+            </>
+          )}
+        </Menu>
       </div>
       <div className="mobile-bar-meta">
-        <span>{manifest.project.name || manifest.project.worktree}</span>
+        <span>{projectLabel(manifest.project.name, manifest.project.worktree)}</span>
         <span aria-hidden="true">·</span>
         <span>{formatCount(manifest.counts.messages)} messages</span>
       </div>

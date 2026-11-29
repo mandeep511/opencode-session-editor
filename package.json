@@ -1,8 +1,8 @@
 {
   "name": "recast",
   "private": true,
-  "version": "0.1.0",
-  "description": "A safe, git-like editor for OpenCode session databases.",
+  "version": "0.1.1",
+  "description": "Edit your OpenCode sessions safely — messages, tools, titles, and costs, with snapshots and undo.",
   "type": "module",
   "engines": {
     "node": ">=20.11"

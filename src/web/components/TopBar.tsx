@@ -1,6 +1,8 @@
 import { useActions, useAppState } from "../store";
 import { Icon, RecastMark } from "../icons";
 import { formatBytes } from "../format";
+import { shortcut } from "../media";
+import { Menu } from "./Menu";
 
 export function TopBar() {
   const boot = useAppState((state) => state.boot)!;
@@ -32,31 +34,30 @@ export function TopBar() {
         <button className="palette-trigger" onClick={() => actions.setPaletteOpen(true)} aria-label="Open command palette">
           <Icon name="search" />
           <span>Find or run</span>
-          <kbd>⌘K</kbd>
+          <kbd>{shortcut("K")}</kbd>
         </button>
         <button className="icon-btn" onClick={() => actions.setBackupsOpen(true)} aria-label="Snapshots" title="Snapshots (Ctrl+B)">
           <Icon name="layers" />
         </button>
-        <details className="header-menu">
-          <summary className="icon-btn" aria-label="More options" title="More">
-            <Icon name="more" />
-          </summary>
-          <div className="menu-pop">
-            <button onClick={() => actions.setSettingsOpen(true)}>
-              <Icon name="sliders" size={14} /> Settings
-            </button>
-            <button onClick={actions.toggleTheme}>
-              <Icon name={theme === "light" ? "moon" : "sun"} size={14} />
-              {theme === "light" ? "Dark theme" : "Light theme"}
-            </button>
-            <button onClick={() => actions.setBackupsOpen(true)}>
-              <Icon name="layers" size={14} /> Snapshots
-            </button>
-            <button onClick={() => actions.openInspector("history")}>
-              <Icon name="clock" size={14} /> Session history
-            </button>
-          </div>
-        </details>
+        <Menu label="More options">
+          {(close) => (
+            <>
+              <button role="menuitem" onClick={() => { close(); actions.setSettingsOpen(true); }}>
+                <Icon name="sliders" size={14} /> Settings
+              </button>
+              <button role="menuitem" onClick={() => { close(); actions.toggleTheme(); }}>
+                <Icon name={theme === "light" ? "moon" : "sun"} size={14} />
+                {theme === "light" ? "Dark theme" : "Light theme"}
+              </button>
+              <button role="menuitem" onClick={() => { close(); actions.setBackupsOpen(true); }}>
+                <Icon name="layers" size={14} /> Snapshots
+              </button>
+              <button role="menuitem" onClick={() => { close(); actions.openInspector("history"); }}>
+                <Icon name="clock" size={14} /> Session history
+              </button>
+            </>
+          )}
+        </Menu>
       </div>
     </header>
   );

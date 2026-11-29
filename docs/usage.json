@@ -7,16 +7,16 @@
   "sessions": 4,
   "range": {
     "from": "2026-11-29T09:02:59.450Z",
-    "to": "2026-11-29T11:49:15.945Z"
+    "to": "2026-11-29T12:26:37.455Z"
   },
   "rows": [
     {
       "harness": "OpenCode",
       "model": "opencode-go/deepseek-v4.1-flash",
-      "input": 2198093,
-      "output": 550210,
-      "reasoning": 445968,
-      "cacheRead": 380066176,
+      "input": 2405893,
+      "output": 586502,
+      "reasoning": 482446,
+      "cacheRead": 403846528,
       "cacheWrite": 0,
       "sessions": 4
     }
