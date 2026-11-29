@@ -97,18 +97,18 @@ That writes a synthetic database with a few sessions, then prints the `RECAST_DB
 
 ## Receipts
 
-This section is generated from the local agent logs of the people who actually built this checkout — not hand-typed marketing numbers. Recast itself was built in OpenCode; the generator also understands Claude Code and Codex histories. `npm run usage:update` reads those logs, writes [`docs/usage.json`](docs/usage.json), and refreshes the block below. A pre-push hook keeps it honest; CI checks that the committed snapshot and README agree. Cloud CI cannot see your laptop's chat history, so the snapshot is committed rather than regenerated in the cloud.
+This section is generated from the local agent logs of the people who actually built this checkout — not hand-typed marketing numbers. Recast itself was built in OpenCode; the generator also understands Claude Code and Codex histories. `npm run usage:update` reads those logs, writes [`docs/usage.json`](docs/usage.json), and refreshes the block below. A pre-push hook keeps it honest; CI checks that the committed snapshot and README agree. Run `npm run hooks:install` once to enable that hook. Cloud CI cannot see your laptop's chat history, so the snapshot is committed rather than regenerated in the cloud.
 
 <!-- recast:usage:start -->
 
 ### The token ledger
 
-4 sessions in this checkout moved 367M tokens through 1 model. Cache reads dominate, which is what a long agent loop actually looks like.
+4 sessions in this checkout moved 383M tokens through 1 model. Cache reads dominate, which is what a long agent loop actually looks like.
 
 | Harness | Model | Input | Output | Reasoning | Cache read | Cache write |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| OpenCode | `opencode-go/deepseek-v4.1-flash` | 2,177,411 | 546,940 | 440,968 | 363,551,872 | 0 |
-| **Total** | | **2,177,411** | **546,940** | **440,968** | **363,551,872** | **0** |
+| OpenCode | `opencode-go/deepseek-v4.1-flash` | 2,198,093 | 550,210 | 445,968 | 380,066,176 | 0 |
+| **Total** | | **2,198,093** | **550,210** | **445,968** | **380,066,176** | **0** |
 
 <sub>Window: Nov 29, 2026 · sources: OpenCode. Counts are exactly what each harness recorded; cache reads are shown separately and are not double-counted in the totals above. Definitions and refresh instructions live in [docs/USAGE.md](docs/USAGE.md).</sub>
 

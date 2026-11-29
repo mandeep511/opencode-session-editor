@@ -538,6 +538,16 @@ function writeSnapshot(snapshot: Snapshot): void {
   fs.writeFileSync(path.join(repoRoot, "docs", "usage.json"), `${JSON.stringify(snapshot, null, 2)}\n`);
 }
 
+function previousSnapshot(): Snapshot | null {
+  const file = path.join(repoRoot, "docs", "usage.json");
+  if (!fs.existsSync(file)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8")) as Snapshot;
+  } catch {
+    return null;
+  }
+}
+
 function collect(): Snapshot {
   const usage = new Map<string, UsageRow>();
   const skills = new Map<string, SkillRow>();
@@ -594,6 +604,12 @@ function main(): void {
   }
 
   if (write) {
+    const previous = previousSnapshot();
+    if (snapshot.rows.length === 0 && previous && previous.rows.length > 0) {
+      console.error("usage:update: no matching session logs were found; keeping the committed ledger.");
+      console.error("usage:update: delete docs/usage.json only if you truly want to show an empty ledger.");
+      process.exit(1);
+    }
     writeSnapshot(snapshot);
     writeReadme(snapshot);
     const total = snapshot.rows.reduce((sum, row) => sum + totalOf(row), 0);
