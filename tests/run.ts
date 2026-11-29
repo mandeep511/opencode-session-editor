@@ -368,6 +368,44 @@ async function runTests(base: string, child: ChildProcess): Promise<void> {
   check("message insert succeeds", insertApply.commit?.stats.inserted === 1, insertApply.commit?.stats);
   check("inserted message exists", Number(readValue("SELECT COUNT(*) FROM session_message WHERE session_id = ? AND type = 'user'", "ses_demoTest02")) === 2);
 
+  // Instruction values are JSON columns even when the value is text. The
+  // memories editor writes typed values; a plain string must round-trip as a
+  // JSON string, not as raw text that reads back as invalid JSON.
+  const memoryManifest = (await api("/session/ses_demoRelease01")).body;
+  const memoryAt = Date.now();
+  const memoryApply = await applyJob(api, {
+    session_id: "ses_demoRelease01",
+    base_hash: memoryManifest.base_hash,
+    message: "Add a text memory",
+    branch: "main",
+    draft: {
+      session: {},
+      messages: [],
+      deleted_message_ids: [],
+      instructions: {
+        entries: [
+          ...memoryManifest.instructions.entries,
+          { key: "custom/test-note", value: "hello from recast", removed: false, time_created: memoryAt, time_updated: memoryAt },
+        ],
+        state: memoryManifest.instructions.state,
+      },
+    },
+    options: { allow_warnings: true },
+  });
+  check("text memory apply succeeds", Boolean(memoryApply.commit?.id), memoryApply);
+  check(
+    "text memory is stored as JSON",
+    readValue("SELECT value FROM instruction_entry WHERE session_id = ? AND key = ?", "ses_demoRelease01", "custom/test-note") ===
+      JSON.stringify("hello from recast"),
+    readValue("SELECT value FROM instruction_entry WHERE session_id = ? AND key = ?", "ses_demoRelease01", "custom/test-note"),
+  );
+  const memoryAfter = (await api("/session/ses_demoRelease01")).body;
+  check(
+    "text memory reads back as text",
+    memoryAfter.instructions.entries.some((entry: any) => entry.key === "custom/test-note" && entry.value === "hello from recast" && !entry.value_raw),
+    memoryAfter.instructions.entries.find((entry: any) => entry.key === "custom/test-note"),
+  );
+
   const swapManifest = (await api("/session/ses_demoRelease01")).body;
   const swapApply = await applyJob(api, {
     session_id: "ses_demoRelease01",

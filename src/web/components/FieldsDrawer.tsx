@@ -4,7 +4,9 @@ import { PROJECT_FIELDS, SESSION_FIELDS, SESSION_GROUPS } from "../../shared/fie
 import type { InstructionEntry, Instructions, Json, ProjectDirectory } from "../../shared/types";
 import { useActions, useAppState } from "../store";
 import { Icon } from "../icons";
-import { formatDateTime, prettyJson, projectLabel, summarizeValue } from "../format";
+import { formatDateTime, projectLabel, summarizeValue } from "../format";
+import { JsonControl } from "./JsonControl";
+import { InstructionMapEditor, InstructionValueEditor } from "./InstructionEditors";
 
 const SESSION_DEFAULT_OPEN = new Set(["Identity", "Location", "Model"]);
 const SESSION_BY_GROUP = new Map<string, FieldMeta[]>();
@@ -277,41 +279,6 @@ function TimestampControl({ value, onCommit }: { value: number | null | undefine
   );
 }
 
-function JsonControl({ value, raw, label, onCommit }: { value: Json | undefined; raw?: string; label: string; onCommit: (value: Json) => void }) {
-  const [text, setText] = useState(raw ?? prettyJson(value ?? null));
-  const [error, setError] = useState<string | null>(null);
-
-  const commit = () => {
-    try {
-      const parsed = JSON.parse(text) as Json;
-      if (parsed !== null && typeof parsed !== "object") {
-        setError("Expected a JSON object or array.");
-        return;
-      }
-      setError(null);
-      onCommit(parsed);
-    } catch (parseError) {
-      setError((parseError as Error).message);
-    }
-  };
-
-  return (
-    <div className="json-control">
-      <textarea
-        className="textarea textarea-code"
-        rows={Math.min(16, Math.max(5, text.split("\n").length + 1))}
-        value={text}
-        aria-label={label}
-        spellCheck={false}
-        onChange={(event) => { setText(event.target.value); setError(null); }}
-        onBlur={commit}
-      />
-      {error && <p className="field-error">{error} — not staged.</p>}
-      {raw && <p className="field-hint">The stored value was invalid JSON. Replace it with valid JSON to repair the row.</p>}
-    </div>
-  );
-}
-
 function SessionFields() {
   const manifest = useAppState((state) => state.manifest)!;
   const staged = useAppState((state) => state.edits.session);
@@ -553,15 +520,120 @@ function InstructionFields() {
   const [draft, setDraft] = useState<Instructions>(() => structuredClone(stagedInstructions ?? manifest.instructions));
   const [selected, setSelected] = useState<string | null>(() => draft.entries[0]?.key ?? null);
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [newKey, setNewKey] = useState("");
+  const [newValue, setNewValue] = useState<Json>("");
+  const [newValid, setNewValid] = useState(true);
+  const [newKeyError, setNewKeyError] = useState<string | null>(null);
+  const [entryValid, setEntryValid] = useState(() => !draft.entries[0]?.value_raw);
+  const [resetVersion, setResetVersion] = useState(0);
+  const [stateVersion, setStateVersion] = useState(0);
+  const [initialValid, setInitialValid] = useState(true);
+  const [currentValid, setCurrentValid] = useState(true);
   const dirty = JSON.stringify(draft) !== JSON.stringify(stagedInstructions ?? manifest.instructions);
 
   const selectedEntry = draft.entries.find((entry) => entry.key === selected) ?? null;
+  const selectedIndex = draft.entries.findIndex((entry) => entry.key === selected);
 
   const updateEntry = (key: string, patch: Partial<InstructionEntry>) => {
     setDraft((current) => ({
       ...current,
-      entries: current.entries.map((entry) => entry.key === key ? { ...entry, ...patch } : entry),
+      entries: current.entries.map((entry) =>
+        entry.key === key
+          ? {
+              ...entry,
+              ...patch,
+              // A repaired value must replace the invalid raw text, or the write
+              // would still use value_raw instead of the value.
+              ...(Object.prototype.hasOwnProperty.call(patch, "value") ? { value_raw: undefined } : {}),
+            }
+          : entry,
+      ),
     }));
+  };
+
+  const choose = (key: string | null) => {
+    setSelected(key);
+    setAdding(false);
+    setEntryValid(!draft.entries.find((entry) => entry.key === key)?.value_raw);
+    setNewKeyError(null);
+  };
+
+  const openComposer = () => {
+    setAdding(true);
+    setNewKey("");
+    setNewValue("");
+    setNewValid(true);
+    setNewKeyError(null);
+    setEntryValid(!draft.entries.find((entry) => entry.key === selected)?.value_raw);
+  };
+
+  const closeComposer = () => {
+    setAdding(false);
+    setNewKeyError(null);
+    setEntryValid(!draft.entries.find((entry) => entry.key === selected)?.value_raw);
+  };
+
+  const addEntry = () => {
+    const key = newKey.trim();
+    if (!key) {
+      setNewKeyError("Give the entry a key.");
+      return;
+    }
+    if (draft.entries.some((entry) => entry.key === key)) {
+      setNewKeyError("That key is already used.");
+      return;
+    }
+    const now = Date.now();
+    const entry: InstructionEntry = { key, value: newValue, removed: false, time_created: now, time_updated: now };
+    setDraft((current) => ({ ...current, entries: [...current.entries, entry] }));
+    setSelected(key);
+    setAdding(false);
+    setEntryValid(true);
+    setNewKey("");
+    setNewValue("");
+    setNewValid(true);
+    setNewKeyError(null);
+  };
+
+  const deleteEntry = () => {
+    if (!selectedEntry) return;
+    const index = draft.entries.findIndex((entry) => entry.key === selectedEntry.key);
+    const entries = draft.entries.filter((entry) => entry.key !== selectedEntry.key);
+    const nextEntry = entries[Math.min(index, entries.length - 1)] ?? null;
+    setDraft((current) => ({ ...current, entries }));
+    setSelected(nextEntry?.key ?? null);
+    setEntryValid(!nextEntry?.value_raw);
+  };
+
+  const resetDraft = () => {
+    const base = structuredClone(stagedInstructions ?? manifest.instructions);
+    setDraft(base);
+    setSelected(base.entries[0]?.key ?? null);
+    setAdding(false);
+    setEntryValid(!base.entries[0]?.value_raw);
+    setResetVersion((current) => current + 1);
+    setStateVersion((current) => current + 1);
+    setInitialValid(true);
+    setCurrentValid(true);
+    setError(null);
+    setNewKey("");
+    setNewValue("");
+    setNewValid(true);
+    setNewKeyError(null);
+  };
+
+  const copyMap = (source: "initial_values" | "current_values") => {
+    setDraft((current) => {
+      if (!current.state) return current;
+      const nextState = { ...current.state };
+      if (source === "initial_values") nextState.current_values = structuredClone(current.state.initial_values);
+      else nextState.initial_values = structuredClone(current.state.current_values);
+      return { ...current, state: nextState };
+    });
+    setStateVersion((current) => current + 1);
+    setInitialValid(true);
+    setCurrentValid(true);
   };
 
   return (
@@ -588,43 +660,74 @@ function InstructionFields() {
                   key={entry.key}
                   className="instruction-item"
                   data-active={entry.key === selected || undefined}
-                  onClick={() => setSelected(entry.key)}
+                  onClick={() => choose(entry.key)}
                 >
-                  <span className="mono">{entry.key}</span>
+                  <span className="instruction-item-main">
+                    <span className="instruction-key mono">{entry.key}</span>
+                    <span className="instruction-preview">{instructionSummary(entry)}</span>
+                  </span>
                   {entry.removed && <span className="chip chip-danger">removed</span>}
                 </button>
               ))}
               {draft.entries.length === 0 && <p className="muted small">No entries. OpenCode will build them from the active instruction sources.</p>}
-              <button
-                className="btn btn-small btn-quiet"
-                onClick={() => {
-                  const key = `custom/${Date.now().toString(36)}`;
-                  const entry: InstructionEntry = { key, value: {}, removed: false, time_created: Date.now(), time_updated: Date.now() };
-                  setDraft((current) => ({ ...current, entries: [...current.entries, entry] }));
-                  setSelected(key);
-                }}
-              >
-                <Icon name="plus" size={13} /> Add entry
-              </button>
+              {!adding && (
+                <button className="btn btn-small btn-quiet instruction-add" onClick={openComposer}>
+                  <Icon name="plus" size={13} /> Add entry
+                </button>
+              )}
             </div>
             <div className="instruction-editor">
-              {selectedEntry ? (
-                <>
+              {adding ? (
+                <div className="instruction-composer">
+                  <div className="instruction-composer-head">
+                    <strong>New entry</strong>
+                    <button className="link-btn" onClick={closeComposer}>Cancel</button>
+                  </div>
                   <label className="field">
                     <span className="field-label">Key</span>
                     <input
                       className="input mono"
-                      value={selectedEntry.key}
-                      onChange={(event) => {
-                        const next = event.target.value;
-                        setDraft((current) => ({
-                          ...current,
-                          entries: current.entries.map((entry) => entry.key === selectedEntry.key ? { ...entry, key: next } : entry),
-                        }));
-                        setSelected(next);
-                      }}
+                      value={newKey}
+                      autoFocus
+                      placeholder="custom/release-notes"
+                      spellCheck={false}
+                      onChange={(event) => { setNewKey(event.target.value); setNewKeyError(null); }}
+                      onKeyDown={(event) => { if (event.key === "Enter") addEntry(); }}
                     />
                   </label>
+                  <p className="field-hint">Namespaced keys keep related instructions together.</p>
+                  {newKeyError && <p className="field-error">{newKeyError}</p>}
+                  <InstructionValueEditor
+                    key="new-entry"
+                    value={newValue}
+                    label="New instruction value"
+                    onChange={setNewValue}
+                    onValidity={setNewValid}
+                  />
+                  <div className="composer-actions">
+                    <button
+                      className="btn btn-primary btn-small"
+                      disabled={!newKey.trim() || !newValid}
+                      onClick={addEntry}
+                    >
+                      Add entry
+                    </button>
+                  </div>
+                </div>
+              ) : selectedEntry ? (
+                <>
+                  <div className="instruction-field-head">
+                    <span className="field-label">Key</span>
+                  </div>
+                  <InstructionKeyControl
+                    key={`${selectedIndex}:${resetVersion}`}
+                    value={selectedEntry.key}
+                    existing={draft.entries.map((entry) => entry.key)}
+                    onCommit={(next) => {
+                      updateEntry(selectedEntry.key, { key: next });
+                      setSelected(next);
+                    }}
+                  />
                   <label className="check-row">
                     <input
                       type="checkbox"
@@ -633,24 +736,22 @@ function InstructionFields() {
                     />
                     <span>Marked removed</span>
                   </label>
-                  <JsonControl
+                  <InstructionValueEditor
+                    key={`${selectedIndex}:${resetVersion}`}
                     value={selectedEntry.value}
                     raw={selectedEntry.value_raw}
-                    label="Instruction value"
-                    onCommit={(value) => updateEntry(selectedEntry.key, { value })}
+                    label={`${selectedEntry.key} value`}
+                    onChange={(value) => updateEntry(selectedEntry.key, { value })}
+                    onValidity={setEntryValid}
                   />
-                  <button
-                    className="btn btn-small btn-danger"
-                    onClick={() => {
-                      setDraft((current) => ({ ...current, entries: current.entries.filter((entry) => entry.key !== selectedEntry.key) }));
-                      setSelected(null);
-                    }}
-                  >
-                    Delete entry
+                  <button className="link-btn danger-link" onClick={deleteEntry}>
+                    <Icon name="trash" size={13} /> Delete entry
                   </button>
                 </>
               ) : (
-                <p className="muted">Select an entry to edit its value.</p>
+                <div className="instruction-empty">
+                  <p className="muted">Select an entry to edit its value, or add one from the list.</p>
+                </div>
               )}
             </div>
           </div>
@@ -658,6 +759,11 @@ function InstructionFields() {
 
         <section className="field-group">
           <h3>Instruction state</h3>
+          <p className="field-hint">
+            <strong>Initial values</strong> are the map at the start of this epoch. <strong>Current values</strong> are
+            the cached map through the last sequence. Values are usually content hashes; edit them only when repairing
+            the cache.
+          </p>
           {draft.state ? (
             <>
               <div className="two-col">
@@ -680,25 +786,38 @@ function InstructionFields() {
                   />
                 </label>
               </div>
-              <label className="field">
-                <span className="field-label">Initial values</span>
-                <JsonControl
+              <div className="field">
+                <div className="field-label-row">
+                  <span className="field-label">Initial values</span>
+                  <button className="link-btn" onClick={() => copyMap("current_values")}>Copy from current</button>
+                </div>
+                <InstructionMapEditor
+                  key={`initial:${stateVersion}:${resetVersion}`}
                   value={draft.state.initial_values}
                   label="Initial instruction values"
-                  onCommit={(value) => setDraft((current) => current.state ? ({ ...current, state: { ...current.state, initial_values: value } }) : current)}
+                  onChange={(value) => setDraft((current) => current.state ? ({ ...current, state: { ...current.state, initial_values: value } }) : current)}
+                  onValidity={setInitialValid}
                 />
-              </label>
-              <label className="field">
-                <span className="field-label">Current values</span>
-                <JsonControl
+              </div>
+              <div className="field">
+                <div className="field-label-row">
+                  <span className="field-label">Current values</span>
+                  <button className="link-btn" onClick={() => copyMap("initial_values")}>Copy from initial</button>
+                </div>
+                <InstructionMapEditor
+                  key={`current:${stateVersion}:${resetVersion}`}
                   value={draft.state.current_values}
                   label="Current instruction values"
-                  onCommit={(value) => setDraft((current) => current.state ? ({ ...current, state: { ...current.state, current_values: value } }) : current)}
+                  onChange={(value) => setDraft((current) => current.state ? ({ ...current, state: { ...current.state, current_values: value } }) : current)}
+                  onValidity={setCurrentValid}
                 />
-              </label>
-              <button className="btn btn-small btn-danger" onClick={() => setDraft((current) => ({ ...current, state: null }))}>
-                Remove instruction state
-              </button>
+              </div>
+              <div className="instruction-state-foot">
+                <span className="muted small">Removing the state makes OpenCode rebuild it on the next turn.</span>
+                <button className="link-btn danger-link" onClick={() => setDraft((current) => ({ ...current, state: null }))}>
+                  <Icon name="trash" size={13} /> Remove state
+                </button>
+              </div>
             </>
           ) : (
             <div className="inline-save">
@@ -718,11 +837,17 @@ function InstructionFields() {
         {error && <p className="field-error">{error}</p>}
       </div>
       <footer className="drawer-foot">
-        <span className="muted small">{dirty ? "Memories have unstaged changes." : "Memories match the database."}</span>
-        <button className="btn btn-quiet" onClick={() => { setDraft(structuredClone(stagedInstructions ?? manifest.instructions)); setError(null); }}>Reset</button>
+        <span className="muted small">
+          {!entryValid || !initialValid || !currentValid
+            ? "Fix the invalid JSON before staging."
+            : dirty
+              ? "Memories have unstaged changes."
+              : "Memories match the database."}
+        </span>
+        <button className="btn btn-quiet" onClick={resetDraft}>Reset</button>
         <button
           className="btn btn-primary"
-          disabled={!dirty}
+          disabled={!dirty || !entryValid || !initialValid || !currentValid}
           onClick={() => {
             try {
               actions.stageInstructions(draft);
@@ -735,6 +860,49 @@ function InstructionFields() {
         </button>
       </footer>
     </>
+  );
+}
+
+function InstructionKeyControl({
+  value,
+  existing,
+  onCommit,
+}: {
+  value: string;
+  existing: string[];
+  onCommit: (next: string) => void;
+}) {
+  const [text, setText] = useState(value);
+  const [error, setError] = useState<string | null>(null);
+
+  const commit = () => {
+    const next = text.trim();
+    if (!next) {
+      setError("A key is required.");
+      return;
+    }
+    if (next !== value && existing.includes(next)) {
+      setError("That key is already used.");
+      return;
+    }
+    setError(null);
+    if (next !== value) onCommit(next);
+  };
+
+  return (
+    <div className="instruction-key-field">
+      <input
+        className="input mono"
+        value={text}
+        aria-label="Instruction key"
+        spellCheck={false}
+        onChange={(event) => { setText(event.target.value); setError(null); }}
+        onBlur={commit}
+        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+      />
+      <p className="field-hint">Namespaced keys keep related instructions together.</p>
+      {error && <p className="field-error">{error}</p>}
+    </div>
   );
 }
 

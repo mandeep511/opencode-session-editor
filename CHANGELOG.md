@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.3
+
+- The memories editor is no longer a JSON-only back door. New instruction
+  entries open an inline composer with a required, duplicate-checked key and a
+  typed value editor: text, number, toggle, or JSON.
+- Existing values have the same type switch. Text preserves objects as pretty
+  JSON, JSON accepts any valid value, and invalid JSON is explained inline and
+  blocks staging.
+- Raw invalid instruction values can be repaired: committing a new value clears
+  the stale `value_raw` so the write uses the repaired value.
+- The instruction-state maps are key/value tables with add, remove, and
+  "copy from initial/current", plus a one-click JSON fallback. This is the
+  actual shape of the epoch and current-instruction cache.
+- Instruction entries show a value preview in the list, duplicate keys are
+  refused, deleting an entry selects the next one, and destructive actions are
+  quiet links instead of full-width red buttons.
+- JSON fields across the app gained a Format action and an inline validity line;
+  the message/part JSON editor gained Format too.
+
 ## 0.1.2
 
 - The rail now has three independent sort layers: folder order, session order

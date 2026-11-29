@@ -120,7 +120,9 @@ export function applyOps(db: JsonDb, sessionId: string, ops: Op[]): { rows: numb
         ).run(
           sessionId,
           op.after.key,
-          op.after.value_raw ?? serializeColumn(op.after.value),
+          // Instruction values are JSON documents even when the value is a plain
+          // string. A raw string here would read back as invalid JSON.
+          op.after.value_raw ?? JSON.stringify(op.after.value),
           op.after.removed ? 1 : 0,
           op.after.time_created,
           op.after.time_updated,

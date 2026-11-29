@@ -872,6 +872,16 @@ export function JsonEditor({
     }
   };
 
+  const format = () => {
+    try {
+      const parsed = JSON.parse(draft) as Json;
+      setDraft(prettyJson(parsed));
+      setError(null);
+    } catch (parseError) {
+      setError((parseError as Error).message);
+    }
+  };
+
   return (
     <div className="editor">
       <textarea
@@ -889,6 +899,7 @@ export function JsonEditor({
       {error && <p className="field-error">{error}</p>}
       <div className="editor-bar">
         <span className="muted small">Must stay a JSON object · Ctrl+Enter to stage</span>
+        <button className="link-btn" onClick={format}>Format</button>
         <button className="btn btn-small btn-quiet" onClick={onCancel}>Cancel</button>
         <button className="btn btn-small btn-primary" onClick={save}>Stage JSON</button>
       </div>
