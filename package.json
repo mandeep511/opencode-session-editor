@@ -50,7 +50,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^15.15.0",
+    "globals": "^17.14.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-test-renderer": "^19.3.1",
