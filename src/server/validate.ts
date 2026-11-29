@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import path from "node:path";
 import type {
   InstructionEntry,
   InstructionState,
@@ -15,6 +14,15 @@ import { isNetworkPath } from "./config";
 
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]|[\\/])/;
+
+/**
+ * A path stored by OpenCode may come from another operating system than the one
+ * running Recast. Judge the stored string, not the current host's path parser.
+ */
+export function isAbsoluteStoredPath(value: string): boolean {
+  return ABSOLUTE_PATH.test(value);
+}
 
 export function issue(
   id: string,
@@ -51,7 +59,7 @@ export function validatePath(
     issues.push(issue(options.id ?? `path.${pathName}`, "warning", pathName, `${label} is empty`, "OpenCode resolves relative tool paths against this value. An empty value usually means the folder is unknown or deleted.", `Set ${label.toLowerCase()} to an absolute folder path.`));
     return issues;
   }
-  if (!path.isAbsolute(value)) {
+  if (!isAbsoluteStoredPath(value)) {
     issues.push(issue(options.id ?? `path.${pathName}`, "error", pathName, `${label} must be absolute`, `"${value}" is relative. OpenCode stores absolute folders, and a relative value makes tool paths depend on wherever the process started.`, "Use a full path such as C:\\Projects\\my-repo."));
   }
   if (isNetworkPath(value)) {
@@ -60,7 +68,7 @@ export function validatePath(
   if (value.length > 1000) {
     issues.push(issue(options.id ?? `path.${pathName}`, "warning", pathName, `${label} is unusually long`, "Paths over 1000 characters can exceed Windows path limits when OpenCode appends filenames.", "Shorten the folder path."));
   }
-  if (options.mustExist !== false && path.isAbsolute(value)) {
+  if (options.mustExist !== false && isAbsoluteStoredPath(value)) {
     try {
       const stats = fs.statSync(value);
       if (!stats.isDirectory()) {
@@ -254,7 +262,7 @@ export function validateProjectValues(project: Project, directories: { directory
   const seen = new Set<string>();
   directories.forEach((entry, index) => {
     const pathName = `project.directories.${index}`;
-    if (!entry.directory || !path.isAbsolute(entry.directory)) {
+    if (!entry.directory || !isAbsoluteStoredPath(entry.directory)) {
       add([`project.directory.${index}.absolute`, "error", pathName, "Project directory must be absolute", "Relative directories resolve differently for every process.", "Use a full path."], "project");
     }
     const key = entry.directory.toLowerCase();
