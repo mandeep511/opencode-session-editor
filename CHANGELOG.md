@@ -14,6 +14,27 @@
   `/codex/<id>`, `/opencode/<id>`), browser Back and Forward work, the top bar
   has history arrows, `Alt+←` / `Alt+→` work, deep links reload, and staged
   work opens a guard before the route changes.
+- A render error no longer leaves a blank tab. Session and app error boundaries
+  show a recovery sheet with **Reload session**, **Back to sessions**, **Reload
+  app**, **Copy error details**, and **Reset saved view**. Missing optional
+  fields from an older server (such as `subagents`) are handled defensively, so
+  a stale backend cannot crash the UI.
+- OpenCode subagent runs no longer crowd the session rail. Child sessions are
+  excluded from the rail, search, command palette, and session counts (project
+  counts and the source picker included). A parent chat shows a collapsible
+  **Subagents** strip, each `subagent` tool call expands to an **Open chat**
+  link for its child session, and a subagent view shows **Subagent of …** with
+  a way back to the parent.
+- The add-message composer now builds real OpenCode rows instead of a single
+  text box. Choose **You**, **Assistant**, **System**, or **Synthetic**; an
+  assistant turn is assembled from ordered thinking, reply, and tool-call
+  blocks (name, status, JSON input, output). Blocks can be reordered or removed,
+  the draft previews exactly what will be inserted, and a staged draft reopens
+  in the composer for editing.
+- **Restart OpenCode** understands both desktop layouts: the legacy
+  `OpenCode.exe` window and the Bun-based `opencode-desktop.exe` window with
+  its `opencode-cli.exe` service. It finds the running or installed executable,
+  closes the window, stops the CLI service, and relaunches the right binary.
 - Source avatars are the actual OpenCode, Claude, and Codex marks. **All agents**
   is a three-mark cluster, not an unexplained ellipsis.
 - Claude Code sessions are read from the real JSONL transcripts under

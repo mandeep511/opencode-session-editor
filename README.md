@@ -43,6 +43,8 @@ OpenCode also exposes its busy marker. A session that is mid-turn shows a workin
 
 The app opens on the session list, not a dashboard. A project tree groups sessions the way the agents do, the source picker in the top bar switches between **All agents**, **OpenCode**, **Claude Code**, and **Codex**, and the last route is restored on the next launch.
 
+Subagent runs stay inside the chat that spawned them. They are left out of the rail and its counts; a parent session shows a collapsible **Subagents** strip, each `subagent` tool call links straight to the child chat, and an open subagent shows a back link to its parent.
+
 Navigation is native. A session has a real URL (`/claude/<id>`, `/codex/<id>`, `/opencode/<id>`), browser Back and Forward move through it, the top bar keeps history arrows, `Alt+←` / `Alt+→` work, and a deep link reloads into the same session. Staged work opens a guard before the route changes; the URL returns to the session if you choose to stay.
 
 | Source | What Recast reads | What it will write | The honest limit |
@@ -63,11 +65,13 @@ Microsoft Store installs are detected through `%LOCALAPPDATA%\Packages`, includi
 | Surface | What changes |
 | --- | --- |
 | **OpenCode sessions** | Title, slug, working directory, project, agent, model, permissions, metadata, share URL, cost, token counters, summary fields, lifecycle and archive state |
-| **OpenCode messages** | Text, display text, reasoning, tool input/output/state, raw JSON, type, sequence, timestamps; insert a message; delete a message and its parts |
+| **OpenCode messages** | Text, display text, reasoning, tool input/output/state, raw JSON, type, sequence, timestamps; add user, assistant, system, or synthetic turns (assistant turns with ordered thinking, replies, and tool calls); delete a message and its parts |
 | **Memories** | Instruction entries, epoch and through-sequence, initial and current instruction maps |
 | **Projects** | Name, worktree, icon fields, commands, sandboxes, registered folders |
 | **Claude Code** | Session title, user and assistant message text; full transcript view with signed reasoning and tool calls read-only |
 | **Codex** | Thread title, user and assistant message text in the display index; full thread view with commands, file changes, MCP calls, and subagent runs |
+
+Adding a message is a structured composer, not a raw JSON box: choose You, Assistant, System, or Synthetic; assistant turns are built from ordered thinking, reply, and tool-call blocks, then staged as a draft you can edit before applying. After a live patch, **Restart OpenCode** handles both the legacy single-window build and the Bun-based desktop (`opencode-desktop.exe` with its `opencode-cli.exe` service), stopping the right processes and reopening whichever is installed.
 
 Memories get the same care: entries use a typed value editor (text, number, toggle, or JSON) with an inline composer, and the instruction-state maps open as key/value tables. Raw JSON stays one click away when a value really is structural.
 
@@ -133,14 +137,14 @@ This section is generated from the local agent logs of the people who actually b
 
 ### The token ledger
 
-6 sessions in this checkout moved 737M tokens through 1 model. Cache reads dominate, which is what a long agent loop actually looks like.
+6 sessions in this checkout moved 776M tokens through 1 model. Cache reads dominate, which is what a long agent loop actually looks like.
 
 | Harness | Model | Input | Output | Reasoning | Cache read | Cache write |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| OpenCode | `opencode-go/deepseek-v4.1-flash` | 4,909,651 | 963,409 | 776,557 | 730,210,048 | 0 |
-| **Total** | | **4,909,651** | **963,409** | **776,557** | **730,210,048** | **0** |
+| OpenCode | `opencode-go/deepseek-v4.1-flash` | 5,811,470 | 1,027,722 | 853,166 | 768,033,318 | 0 |
+| **Total** | | **5,811,470** | **1,027,722** | **853,166** | **768,033,318** | **0** |
 
-<sub>Window: Nov 29, 2026 · sources: OpenCode. Counts are exactly what each harness recorded; cache reads are shown separately and are not double-counted in the totals above. Definitions and refresh instructions live in [docs/USAGE.md](docs/USAGE.md).</sub>
+<sub>Window: Nov 29, 2026 to Dec 21, 2026 · sources: OpenCode. Counts are exactly what each harness recorded; cache reads are shown separately and are not double-counted in the totals above. Definitions and refresh instructions live in [docs/USAGE.md](docs/USAGE.md).</sub>
 
 <!-- recast:usage:end -->
 

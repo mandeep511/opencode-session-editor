@@ -8,6 +8,8 @@ import { Transcript } from "./Transcript";
 import { Inspector } from "./Inspector";
 import { Menu } from "./Menu";
 import { SourcePicker } from "./SourcePicker";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { CrashFallback } from "./CrashFallback";
 
 const NO_ISSUES: Issue[] = [];
 const SKELETON_ROWS = ["first", "second", "third", "fourth", "fifth"] as const;
@@ -23,7 +25,26 @@ export function MobileShell() {
   return (
     <div className="mobile-shell">
       <MobileSessionBar />
-      <Transcript variant="mobile" />
+      <ErrorBoundary
+        key={activeId}
+        label="mobile session view"
+        fallback={(error, reset) => (
+          <CrashFallback
+            scope="session"
+            error={error}
+            onRetry={() => {
+              reset();
+              void actions.reloadSession(false);
+            }}
+            onHome={() => {
+              actions.discardAndGoHome();
+              navigate({ source: "opencode", sessionId: null });
+            }}
+          />
+        )}
+      >
+        <Transcript variant="mobile" />
+      </ErrorBoundary>
       <MobileDock />
       {inspectorOpen && (
         <>

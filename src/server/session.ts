@@ -4,6 +4,8 @@ import type {
   Session,
   SessionActivity,
   SessionManifest,
+  SessionParent,
+  SessionSubagent,
   ValidationResult,
 } from "../shared/types";
 import {
@@ -82,6 +84,35 @@ export function buildManifest(sessionId: string, defaultBranch: string): Session
   const busy = isSessionBusy(raw);
   const otherBusy = countBusySessionsInProject(session.project_id, sessionId);
 
+  const parentRow = session.parent_id
+    ? (db
+        .prepare("SELECT id, title, slug FROM session_v2 WHERE id = ?")
+        .get(session.parent_id) as { id: string; title: string | null; slug: string } | undefined)
+    : undefined;
+  const parentSession: SessionParent | null = parentRow
+    ? { id: String(parentRow.id), title: parentRow.title ?? null, slug: String(parentRow.slug) }
+    : null;
+  const subagents: SessionSubagent[] = (
+    db
+      .prepare(
+        `SELECT s.id, s.title, s.slug, s.agent, s.time_created, s.time_updated, s.time_busy, s.time_idle,
+                (SELECT COUNT(*) FROM session_message m WHERE m.session_id = s.id) AS message_count
+           FROM session_v2 s
+          WHERE s.parent_id = ?
+          ORDER BY s.time_created ASC, s.id ASC`,
+      )
+      .all(sessionId) as Record<string, unknown>[]
+  ).map((row) => ({
+    id: String(row.id),
+    title: (row.title as string | null) ?? null,
+    slug: String(row.slug),
+    agent: (row.agent as string | null) ?? null,
+    message_count: Number(row.message_count ?? 0),
+    time_created: Number(row.time_created),
+    time_updated: Number(row.time_updated),
+    busy: isSessionBusy(row),
+  }));
+
   return {
     session,
     project,
@@ -96,6 +127,8 @@ export function buildManifest(sessionId: string, defaultBranch: string): Session
     busy,
     busy_since: busy ? Number(raw.time_busy) : null,
     other_busy_in_project: otherBusy,
+    parent_session: parentSession,
+    subagents,
     session_raw,
   };
 }

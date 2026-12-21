@@ -1,6 +1,7 @@
 import { useActions, useAppState } from "./store";
 import { useIsMobile, useIsWide } from "./media";
-import { useLibrary } from "./library";
+import { libraryActions, useLibrary } from "./library";
+import { navigate } from "./nav";
 import { TopBar } from "./components/TopBar";
 import { Sidebar } from "./components/Sidebar";
 import { Transcript } from "./components/Transcript";
@@ -20,6 +21,8 @@ import { MobileShell } from "./components/MobileShell";
 import { AgentWorkspace } from "./components/AgentWorkspace";
 import { AgentBackupsDialog } from "./components/AgentBackupsDialog";
 import { NavigationGuard } from "./components/NavigationGuard";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { CrashFallback } from "./components/CrashFallback";
 
 export function App() {
   const boot = useAppState((state) => state.boot);
@@ -31,7 +34,9 @@ export function App() {
   const paletteOpen = useAppState((state) => state.paletteOpen);
   const fields = useAppState((state) => state.fields);
   const source = useLibrary((state) => state.source);
+  const activeAgentKey = useLibrary((state) => state.activeKey);
   const agentBackupsOpen = useLibrary((state) => state.backupsOpen);
+  const activeId = useAppState((state) => state.activeId);
   const isMobile = useIsMobile();
   const isWide = useIsWide();
   const actions = useActions();
@@ -44,7 +49,31 @@ export function App() {
     return (
       <div className="app-shell" data-layout={isMobile ? "mobile" : "desktop"}>
         {!isMobile && <TopBar />}
-        <AgentWorkspace />
+        <ErrorBoundary
+          key={`agent:${source}:${activeAgentKey ?? "home"}`}
+          label="agent workspace"
+          fallback={(error, reset) => (
+            <CrashFallback
+              scope="session"
+              error={error}
+              retryLabel={activeAgentKey ? "Reload session" : "Reload Recast"}
+              onRetry={() => {
+                if (activeAgentKey) {
+                  reset();
+                  void libraryActions.select(activeAgentKey);
+                } else {
+                  window.location.reload();
+                }
+              }}
+              onHome={() => {
+                libraryActions.discard();
+                navigate({ source: "all", sessionId: null });
+              }}
+            />
+          )}
+        >
+          <AgentWorkspace />
+        </ErrorBoundary>
         {paletteOpen && <CommandPalette />}
         {agentBackupsOpen && <AgentBackupsDialog />}
         <NavigationGuard />
@@ -74,7 +103,31 @@ export function App() {
           <div className="workspace" data-context={isWide ? "visible" : "hidden"}>
             <Sidebar />
             <main className="center" aria-label="Session editor">
-              <Transcript />
+              <ErrorBoundary
+                key={activeId ?? "home"}
+                label="session view"
+                fallback={(error, reset) => (
+                  <CrashFallback
+                    scope="session"
+                    error={error}
+                    retryLabel={activeId ? "Reload session" : "Try again"}
+                    onRetry={() => {
+                      if (activeId) {
+                        reset();
+                        void actions.reloadSession(false);
+                      } else {
+                        reset();
+                      }
+                    }}
+                    onHome={() => {
+                      actions.discardAndGoHome();
+                      navigate({ source: "opencode", sessionId: null });
+                    }}
+                  />
+                )}
+              >
+                <Transcript />
+              </ErrorBoundary>
             </main>
             {isWide && <ContextRail />}
             {inspectorOpen && <Inspector onClose={actions.closeInspector} />}

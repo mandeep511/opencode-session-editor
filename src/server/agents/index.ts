@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import type { AgentInfo, AgentId, AgentLocation, AgentsResponse } from "../../shared/agents";
 import type { Paths } from "../config";
-import { inspectSchema, listSessions, countRows } from "../db";
+import { inspectSchema, openRead, countRows } from "../db";
+import { desktopExecutableCandidates } from "../opencode";
 import { claudeStats } from "./claude";
 import { codexStats, codexStoreRoots } from "./codex";
 import { agentPaths, newestNumbered } from "./paths";
@@ -111,19 +112,16 @@ function opencodeInfo(ctx: AgentsContext, processed: ReturnType<typeof agentProc
 }
 
 function opencodeDesktop(): string | null {
-  if (process.platform !== "win32") return null;
-  const candidates = [
-    path.join(process.env.LOCALAPPDATA ?? "", "Programs", "ai.opencode.desktop", "OpenCode.exe"),
-    path.join(process.env.LOCALAPPDATA ?? "", "Programs", "OpenCode", "OpenCode.exe"),
-    path.join(process.env.PROGRAMFILES ?? "", "OpenCode", "OpenCode.exe"),
-  ];
-  return candidates.find((candidate) => candidate && fs.existsSync(candidate)) ?? null;
+  // Fast existence check for /agents; the restart path also inspects running processes.
+  return desktopExecutableCandidates().find((candidate) => {
+    try { return fs.existsSync(candidate); } catch { return false; }
+  }) ?? null;
 }
 
 function latestOpencodeActivity(): number | null {
   try {
-    const rows = listSessions("", 1);
-    return rows[0]?.time_updated ?? null;
+    const row = openRead().prepare("SELECT MAX(time_updated) AS t FROM session_v2").get() as { t: number | null } | undefined;
+    return row?.t ?? null;
   } catch {
     return null;
   }

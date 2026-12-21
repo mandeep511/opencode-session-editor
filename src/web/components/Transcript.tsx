@@ -1,8 +1,12 @@
 import { useMemo, useState } from "react";
 import type { DraftMessage, DraftPart, Issue, Json, MessageDetail, Part } from "../../shared/types";
 import { MESSAGE_TYPE_LABEL, PART_TYPE_LABEL } from "../../shared/fields";
+import { composeInputFromDraft, type ComposeInput } from "../compose";
 import { useActions, useAppState, useHasEdits } from "../store";
 import { Icon } from "../icons";
+import { navigate } from "../nav";
+import { Composer, NewMessageRow } from "./MessageComposer";
+import { SubagentStrip } from "./SubagentStrip";
 import { Menu } from "./Menu";
 import {
   formatCost,
@@ -29,7 +33,10 @@ export function Transcript({ variant = "desktop" }: { variant?: "desktop" | "mob
   const deletedIds = useAppState((state) => state.edits.deleted);
   const focusMessage = useAppState((state) => state.focusMessage);
   const actions = useActions();
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [editingInput, setEditingInput] = useState<ComposeInput | null>(null);
   const newDrafts = useMemo(() => Object.values(editsMessages).filter((draft) => draft.id === null), [editsMessages]);
+  const editingDraft = editingKey ? newDrafts.find((draft) => draft.client_key === editingKey) ?? null : null;
   const deletedSet = useMemo(() => new Set(deletedIds), [deletedIds]);
   const rows = useMemo(
     () => messages.map((message, position) => {
@@ -56,6 +63,7 @@ export function Transcript({ variant = "desktop" }: { variant?: "desktop" | "mob
   return (
     <div className={`transcript-wrap transcript-wrap-${variant}`}>
       {variant === "desktop" && <SessionHeader />}
+      <SubagentStrip key={manifest.session.id} />
       <div className="transcript">
         <div className="transcript-inner">
           {sessionError && (
@@ -100,13 +108,25 @@ export function Transcript({ variant = "desktop" }: { variant?: "desktop" | "mob
             ))}
 
             {newDrafts.map((draft) => (
-              <NewMessageRow key={draft.client_key} draft={draft} />
+              <NewMessageRow
+                key={draft.client_key}
+                draft={draft}
+                onEdit={(next) => {
+                  setEditingInput(composeInputFromDraft(next));
+                  setEditingKey(next.client_key);
+                }}
+              />
             ))}
 
             <div data-transcript-end />
           </div>
 
-          <Composer />
+          <Composer
+            key={editingDraft ? `edit:${editingDraft.client_key}` : `new:${manifest.session.id}`}
+            editing={editingDraft}
+            editingInput={editingDraft ? editingInput : null}
+            onCancelEdit={() => { setEditingKey(null); setEditingInput(null); }}
+          />
 
           {end < totalMessages ? (
             <div className="window-controls window-controls-bottom">
@@ -614,6 +634,7 @@ function ToolPart({
   setEditing: (value: boolean) => void;
 }) {
   const actions = useActions();
+  const subagents = useAppState((app) => app.manifest?.subagents);
   const [open, setOpen] = useState(false);
   const data = asObject(part.data);
   const state = asObject(data.state);
@@ -621,6 +642,18 @@ function ToolPart({
   const name = typeof data.name === "string" ? data.name : "tool";
   const output = toolOutput(state);
   const duration = toolDuration(part);
+  const metadata = asObject(state.metadata);
+  const subagentSessionId = typeof metadata.sessionID === "string" && metadata.sessionID ? metadata.sessionID : null;
+  const subagent = subagentSessionId && Array.isArray(subagents)
+    ? subagents.find((entry) => entry.id === subagentSessionId) ?? null
+    : null;
+  const input = asObject(state.input);
+  const preview = subagentSessionId
+    ? truncate(
+        `${typeof input.agent === "string" ? `${input.agent} · ` : ""}${typeof input.description === "string" ? input.description : "subagent"}`,
+        70,
+      )
+    : truncate(JSON.stringify(state.input ?? {}), 70);
 
   return (
     <details
@@ -634,7 +667,7 @@ function ToolPart({
         <span className="tool-name">{name}</span>
         <span className="status-chip" data-status={status}>{status}</span>
         {duration && <span className="tool-duration">{duration}</span>}
-        <span className="tool-input-preview">{truncate(JSON.stringify(state.input ?? {}), 70)}</span>
+        <span className={subagentSessionId ? "tool-input-preview tool-subagent-preview" : "tool-input-preview"}>{preview}</span>
         <button
           className="icon-btn"
           onClick={(event) => {
@@ -663,6 +696,32 @@ function ToolPart({
         />
       ) : (
         <div className="tool-body">
+          {subagentSessionId && (
+            <button
+              type="button"
+              className="tool-subagent-link"
+              onClick={() => navigate({ source: "opencode", sessionId: subagentSessionId })}
+            >
+              <span className="tool-subagent-mark"><Icon name="layers" size={14} /></span>
+              <span className="tool-subagent-main">
+                <span className="tool-subagent-title">{subagent?.title || "Open subagent session"}</span>
+                <span className="tool-subagent-meta">
+                  {subagent?.agent && <span className="subagent-agent">{subagent.agent}</span>}
+                  {subagent && <span>{formatCount(subagent.message_count)} messages</span>}
+                  {subagent?.busy && (
+                    <span className="live-state">
+                      <span className="pulse" />
+                      working
+                    </span>
+                  )}
+                  {!subagent && <span className="mono">{truncate(subagentSessionId, 26)}</span>}
+                </span>
+              </span>
+              <span className="tool-subagent-open">
+                Open chat <Icon name="arrow-right" size={12} />
+              </span>
+            </button>
+          )}
           <div className="tool-section">
             <h4>Input</h4>
             <pre>{prettyJson(state.input ?? {})}</pre>
@@ -704,94 +763,6 @@ function EventContent({ type, data }: { type: string; data: Record<string, Json>
           </div>
         ))}
       </dl>
-    </div>
-  );
-}
-
-function NewMessageRow({ draft }: { draft: DraftMessage }) {
-  const actions = useActions();
-  const data = asObject(draft.data);
-  const text = typeof data.text === "string" ? data.text : "";
-  return (
-    <article className="message message-new" data-draft-key={draft.client_key} data-kind={draft.type}>
-      <div className="message-gutter">
-        <span className="seq">new</span>
-        <span className="spine" aria-hidden="true" />
-        <span className="stage-dot" />
-      </div>
-      <div className="message-main">
-        <header className="message-head">
-          <span className="role">{MESSAGE_TYPE_LABEL[draft.type] ?? draft.type}</span>
-          <span className="chip chip-stage">new message</span>
-          <div className="message-actions">
-            <button className="icon-btn" onClick={() => actions.discardMessage(draft.client_key)} aria-label="Discard new message" title="Discard">
-              <Icon name="x" size={14} />
-            </button>
-          </div>
-        </header>
-        <div className="prose">{text || <span className="muted">No text</span>}</div>
-      </div>
-    </article>
-  );
-}
-
-function Composer() {
-  const actions = useActions();
-  const [open, setOpen] = useState(false);
-  const [type, setType] = useState("user");
-  const [text, setText] = useState("");
-
-  const stage = () => {
-    if (!text.trim()) return;
-    actions.appendMessage(type, text);
-    setText("");
-    setOpen(false);
-  };
-
-  if (!open) {
-    return (
-      <div className="composer-collapsed">
-        <button className="composer-open" onClick={() => setOpen(true)}>
-          <Icon name="plus" size={15} />
-          Add a message to this session
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="composer">
-      <div className="composer-head">
-        <span className="composer-title">New message</span>
-        <label className="select-wrap select-small">
-          <select value={type} onChange={(event) => setType(event.target.value)} aria-label="Message type">
-            <option value="user">You</option>
-            <option value="system">System</option>
-            <option value="synthetic">Synthetic</option>
-          </select>
-          <Icon name="chevron-down" size={12} />
-        </label>
-        <button className="icon-btn" onClick={() => setOpen(false)} aria-label="Close composer">
-          <Icon name="x" size={14} />
-        </button>
-      </div>
-      <textarea
-        className="textarea composer-text"
-        value={text}
-        rows={3}
-        autoFocus
-        placeholder={type === "user" ? "Write the message exactly as the model should receive it." : "Write the system or synthetic text."}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === "Enter") stage();
-          if (event.key === "Escape") setOpen(false);
-        }}
-      />
-      <div className="composer-actions">
-        <span className="muted small">Appended at the end of the session. Nothing is written until you apply.</span>
-        <button className="btn btn-small" onClick={() => setOpen(false)}>Cancel</button>
-        <button className="btn btn-primary btn-small" onClick={stage} disabled={!text.trim()}>Stage message</button>
-      </div>
     </div>
   );
 }

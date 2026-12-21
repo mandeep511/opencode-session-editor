@@ -5,6 +5,8 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { fileURLToPath } from "node:url";
 import { createDemoDb } from "./fixtures";
+import { buildRestartScript } from "../src/server/opencode";
+import { buildComposedMessage, composeInputFromDraft, newComposeBlock } from "../src/web/compose";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tempRoot = path.join(os.tmpdir(), `recast-test-${Date.now()}`);
@@ -198,19 +200,110 @@ async function runTests(base: string, child: ChildProcess): Promise<void> {
     return { status: response.status, body: text ? JSON.parse(text) : null };
   };
 
+  // ---- composer builders --------------------------------------------------
+  const composeNow = 1_790_000_000_000;
+  const composedUser = buildComposedMessage(
+    { role: "user", text: "Follow up", blocks: [], assistant: { agent: "", providerID: "", modelID: "", variant: "" } },
+    composeNow,
+    "key-user",
+  );
+  check(
+    "composer builds a user turn with matching display text",
+    composedUser.type === "user" &&
+      (composedUser.data as any).text === "Follow up" &&
+      (composedUser.data as any).metadata.displayText === "Follow up" &&
+      composedUser.parts.length === 0,
+    composedUser,
+  );
+  const thinkingBlock = newComposeBlock("thinking");
+  if (thinkingBlock.kind === "thinking") thinkingBlock.text = "Reason first.";
+  const replyBlock = newComposeBlock("reply");
+  if (replyBlock.kind === "reply") replyBlock.text = "Final answer.";
+  const toolBlock = newComposeBlock("tool");
+  if (toolBlock.kind === "tool") {
+    toolBlock.name = "shell";
+    toolBlock.input = { command: "echo hi" };
+    toolBlock.output = "hi";
+  }
+  const composedAssistant = buildComposedMessage(
+    {
+      role: "assistant",
+      text: "",
+      blocks: [thinkingBlock, replyBlock, toolBlock],
+      assistant: { agent: "build", providerID: "opencode-go", modelID: "test-model", variant: "high" },
+    },
+    composeNow,
+    "key-assistant",
+  );
+  check(
+    "composer builds an ordered assistant turn with parts",
+    composedAssistant.type === "assistant" &&
+      composedAssistant.parts.map((part) => part.type).join(",") === "reasoning,text,tool" &&
+      composedAssistant.parts.every((part, index) => part.ordinal === index) &&
+      (composedAssistant.data as any).content?.length === 0 &&
+      (composedAssistant.data as any).model?.id === "test-model",
+    composedAssistant,
+  );
+  const composedTool = composedAssistant.parts[2]!;
+  const composedToolData = composedTool.data as any;
+  check(
+    "composer tool part carries call id, input and content",
+    composedTool.call_id === composedToolData.id &&
+      composedToolData.state.status === "completed" &&
+      composedToolData.state.input.command === "echo hi" &&
+      composedToolData.state.content[0].text === "hi" &&
+      composedToolData.time.completed === composeNow,
+    composedTool,
+  );
+  const roundTripped = composeInputFromDraft(composedAssistant);
+  const roundTool = roundTripped.blocks[2];
+  check(
+    "composer state round-trips a staged assistant draft",
+    roundTripped.role === "assistant" &&
+      roundTripped.blocks.length === 3 &&
+      roundTripped.blocks[0]?.kind === "thinking" &&
+      roundTool?.kind === "tool" &&
+      roundTool.name === "shell" &&
+      roundTool.output === "hi" &&
+      roundTripped.assistant.modelID === "test-model",
+    roundTripped,
+  );
+  const restartScript = buildRestartScript("C:\\Program Files\\OpenCode\\opencode-desktop.exe");
+  check(
+    "restart script handles legacy and Bun desktop names",
+    restartScript.includes("'OpenCode', 'opencode-desktop', 'opencode'") &&
+      restartScript.includes("'opencode-cli'") &&
+      restartScript.includes("Start-Process -FilePath 'C:\\Program Files\\OpenCode\\opencode-desktop.exe'"),
+    restartScript,
+  );
+
   const status = await api("/status");
   check("status is compatible", status.status === 200 && status.body.schema.compatible, status.body);
   check("status reports the demo database", status.body.health.db_exists === true);
-  check("status counts three sessions", status.body.health.sessions === 3, status.body.health.sessions);
+  check("status counts main sessions", status.body.health.sessions === 2, status.body.health.sessions);
 
   const sessions = await api("/sessions?q=");
-  check("session list returns three sessions", sessions.body.sessions.length === 3, sessions.body.sessions.length);
+  check(
+    "session list hides subagent sessions",
+    sessions.body.sessions.length === 2 && sessions.body.sessions.every((session: any) => session.parent_id === null),
+    sessions.body.sessions.map((session: any) => session.id),
+  );
+  const childSearch = await api("/sessions?q=Subagent");
+  check("session search hides subagent sessions", childSearch.body.sessions.length === 0, childSearch.body.sessions);
 
   let manifest = (await api("/session/ses_demoRelease01")).body;
   check("manifest counts four messages", manifest.counts.messages === 4, manifest.counts.messages);
   check("manifest counts four parts", manifest.counts.parts === 4, manifest.counts);
   check("manifest has a base hash", typeof manifest.base_hash === "string" && manifest.base_hash.length === 64);
   check("manifest instructions include the guidance key", manifest.instructions.entries.length === 1);
+  check(
+    "parent manifest lists its subagent run",
+    manifest.subagents.length === 1 &&
+      manifest.subagents[0].id === "ses_demoChild03" &&
+      manifest.subagents[0].message_count === 1,
+    manifest.subagents,
+  );
+  check("main session has no parent link", manifest.parent_session === null, manifest.parent_session);
 
   const page = await api("/session/ses_demoRelease01/messages?offset=0&limit=2");
   check("message page is limited", page.body.messages.length === 2 && page.body.total === 4);
@@ -225,6 +318,11 @@ async function runTests(base: string, child: ChildProcess): Promise<void> {
   // The base hash cache must notice a write from another connection, not only
   // Recast's own invalidation. data_version is the cheap guard for that.
   const childManifest = (await api("/session/ses_demoChild03")).body;
+  check(
+    "subagent manifest links back to its parent",
+    childManifest.parent_session?.id === "ses_demoRelease01" && childManifest.parent_session?.title === "Rewrite the 2.4 release notes",
+    childManifest.parent_session,
+  );
   writeValue("UPDATE session_v2 SET title = ? WHERE id = ?", "Externally edited child", "ses_demoChild03");
   const externalValidate = await api("/validate", {
     method: "POST",
@@ -252,10 +350,18 @@ async function runTests(base: string, child: ChildProcess): Promise<void> {
   check("manifest carries the busy marker", busyManifest.busy === true && busyManifest.busy_since === busyAt, busyManifest.busy);
   const busyList = (await api("/sessions?q=")).body.sessions;
   check(
-    "session list marks the busy row",
-    busyList.find((session: any) => session.id === "ses_demoChild03")?.busy === true,
-    busyList,
+    "session list hides the busy subagent",
+    busyList.every((session: any) => session.id !== "ses_demoChild03"),
+    busyList.map((session: any) => session.id),
   );
+  writeValue("UPDATE session_v2 SET time_busy = ?, time_idle = ? WHERE id = ?", busyAt, busyAt - 5_000, "ses_demoTest02");
+  const busyRootList = (await api("/sessions?q=")).body.sessions;
+  check(
+    "session list marks a busy main chat",
+    busyRootList.find((session: any) => session.id === "ses_demoTest02")?.busy === true,
+    busyRootList,
+  );
+  writeValue("UPDATE session_v2 SET time_busy = NULL WHERE id = ?", "ses_demoTest02");
 
   const busyTitleDraft = {
     session: { title: "Busy override title" },
@@ -484,6 +590,90 @@ async function runTests(base: string, child: ChildProcess): Promise<void> {
   check("message insert succeeds", insertApply.commit?.stats.inserted === 1, insertApply.commit?.stats);
   check("inserted message exists", Number(readValue("SELECT COUNT(*) FROM session_message WHERE session_id = ? AND type = 'user'", "ses_demoTest02")) === 2);
 
+  const richManifest = (await api("/session/ses_demoTest02")).body;
+  const richNow = Date.now();
+  const richCallId = "call_recast_test_1";
+  const richApply = await applyJob(api, {
+    session_id: "ses_demoTest02",
+    base_hash: richManifest.base_hash,
+    message: "Append an assistant turn and system message",
+    branch: "main",
+    draft: {
+      session: {},
+      deleted_message_ids: [],
+      messages: [
+        {
+          id: null,
+          client_key: "assistant-draft",
+          type: "assistant",
+          seq: null,
+          time_created: richNow,
+          time_updated: richNow,
+          data: {
+            time: { created: richNow, completed: richNow },
+            agent: "build",
+            model: { id: "test-model", providerID: "test-provider" },
+            content: [],
+            finish: "stop",
+            cost: 0,
+            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          },
+          parts: [
+            { ordinal: 0, type: "reasoning", call_id: null, time_created: richNow, time_updated: richNow, data: { type: "reasoning", text: "Think first." } },
+            { ordinal: 1, type: "text", call_id: null, time_created: richNow, time_updated: richNow, data: { type: "text", text: "Here is the answer." } },
+            {
+              ordinal: 2,
+              type: "tool",
+              call_id: richCallId,
+              time_created: richNow,
+              time_updated: richNow,
+              data: {
+                type: "tool",
+                id: richCallId,
+                name: "shell",
+                executed: false,
+                state: {
+                  status: "completed",
+                  input: { command: "echo hi" },
+                  content: [{ type: "text", text: "hi" }],
+                  metadata: {},
+                },
+                time: { created: richNow, ran: richNow, completed: richNow },
+              },
+            },
+          ],
+        },
+        {
+          id: null,
+          client_key: "system-draft",
+          type: "system",
+          seq: null,
+          time_created: richNow,
+          time_updated: richNow,
+          data: { time: { created: richNow }, text: "System context." },
+          parts: [],
+        },
+      ],
+    },
+    options: { allow_warnings: true },
+  });
+  check("rich assistant turn applies", richApply.commit?.stats?.inserted === 2, richApply);
+  const richMessages = (await api("/session/ses_demoTest02/messages?offset=0&limit=50")).body.messages as any[];
+  const richAssistant = richMessages.find(
+    (message) => message.type === "assistant" && Array.isArray(message.parts) && message.parts.some((part: any) => part.call_id === richCallId),
+  );
+  check(
+    "assistant parts are stored in order",
+    richAssistant?.parts.map((part: any) => part.type).join(",") === "reasoning,text,tool" &&
+      richAssistant.parts[2].data.state.content[0].text === "hi",
+    richAssistant,
+  );
+  check(
+    "system message is stored",
+    richMessages.some((message) => message.type === "system" && message.data?.text === "System context."),
+    richMessages.map((message) => message.type),
+  );
+
   // Instruction values are JSON columns even when the value is text. The
   // memories editor writes typed values; a plain string must round-trip as a
   // JSON string, not as raw text that reads back as invalid JSON.
@@ -546,6 +736,11 @@ async function runTests(base: string, child: ChildProcess): Promise<void> {
 
   const projects = await api("/projects");
   check("projects list includes two projects", projects.body.projects.length === 2, projects.body.projects.length);
+  check(
+    "project counts exclude subagent runs",
+    projects.body.projects.reduce((sum: number, entry: any) => sum + entry.session_count, 0) === 2,
+    projects.body.projects.map((entry: any) => [entry.project.id, entry.session_count]),
+  );
 
   const oldest = backups.body.backups[backups.body.backups.length - 1];
   const restored = await api(`/backups/${oldest.id}/restore`, {

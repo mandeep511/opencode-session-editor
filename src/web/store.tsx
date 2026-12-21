@@ -20,6 +20,7 @@ import type {
   ValidationResult,
 } from "../shared/types";
 import { api, ClientError, errorMessage, jsonBody } from "./api";
+import { buildComposedMessage, type ComposeInput } from "./compose";
 import { buildDraft, copyEditsForStage, editsEmpty, editsEquivalent, emptyEdits, type Edits } from "./edits";
 import { sameJson } from "./format";
 import { PROJECT_SORTS, SESSION_SORTS, type ProjectSort, type SessionSort } from "./sort";
@@ -519,7 +520,7 @@ async function refreshAll(): Promise<void> {
       },
     });
     const active = getState().activeId;
-    if (active && sessions.some((session) => session.id === active)) {
+    if (active && (sessions.some((session) => session.id === active) || getState().manifest?.session.id === active)) {
       void loadSession(active, true);
     }
   } catch (error) {
@@ -655,7 +656,8 @@ export interface Actions {
   discardMessage: (id: string) => void;
   deleteMessage: (id: string) => void;
   undeleteMessage: (id: string) => void;
-  appendMessage: (type: string, text: string) => void;
+  appendMessage: (input: ComposeInput) => void;
+  replaceNewMessage: (clientKey: string, input: ComposeInput) => void;
   undo: () => void;
   redo: () => void;
   setApplyForm: (patch: Partial<ApplyForm>) => void;
@@ -909,23 +911,20 @@ export const actions: Actions = {
 
   undeleteMessage: (id) => stageEdits((edits) => { edits.deleted = edits.deleted.filter((value) => value !== id); }),
 
-  appendMessage: (type, text) => {
+  appendMessage: (input) => {
     const now = Date.now();
     const key = `new_${now}_${Math.random().toString(36).slice(2, 6)}`;
-    const draft: DraftMessage = {
-      id: null,
-      client_key: key,
-      type,
-      seq: null,
-      time_created: now,
-      time_updated: now,
-      data: type === "user"
-        ? { time: { created: now }, text, metadata: { displayText: text } }
-        : { time: { created: now }, text },
-      parts: [],
-    };
+    const draft = buildComposedMessage(input, now, key);
     stageEdits((edits) => { edits.messages[key] = draft; });
     notify("info", "Message staged", "Review it in Changes before applying.");
+  },
+
+  replaceNewMessage: (clientKey, input) => {
+    const existing = getState().edits.messages[clientKey];
+    if (!existing || existing.id !== null) return;
+    const draft = buildComposedMessage(input, Date.now(), clientKey);
+    stageEdits((edits) => { edits.messages[clientKey] = draft; });
+    notify("info", "Staged message updated", "Review it in Changes before applying.");
   },
 
   undo: () => {
@@ -1156,8 +1155,14 @@ export const actions: Actions = {
 
   restartOpenCode: async () => {
     try {
-      await api("/opencode/restart", { ...jsonBody({ confirmation: "RESTART" }) });
-      notify("info", "OpenCode is restarting", "This window will disconnect when OpenCode closes.");
+      const result = await api<{ layout?: string }>("/opencode/restart", { ...jsonBody({ confirmation: "RESTART" }) });
+      notify(
+        "info",
+        "OpenCode is restarting",
+        result.layout === "bun"
+          ? "The desktop window and its CLI service will reopen in a moment."
+          : "This window will disconnect when OpenCode closes.",
+      );
     } catch (error) {
       notify("error", errorMessage(error), error instanceof ClientError ? error.hint : undefined);
     }

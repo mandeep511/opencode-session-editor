@@ -157,6 +157,23 @@ export interface Instructions {
   state: InstructionState | null;
 }
 
+export interface SessionParent {
+  id: string;
+  title: string | null;
+  slug: string;
+}
+
+export interface SessionSubagent {
+  id: string;
+  title: string | null;
+  slug: string;
+  agent: string | null;
+  message_count: number;
+  time_created: number;
+  time_updated: number;
+  busy: boolean;
+}
+
 export interface SessionManifest {
   session: Session;
   project: Project;
@@ -175,6 +192,10 @@ export interface SessionManifest {
   busy: boolean;
   busy_since: number | null;
   other_busy_in_project: number;
+  /** Set when this session is a subagent run; links back to its parent chat. */
+  parent_session: SessionParent | null;
+  /** Direct subagent sessions owned by this chat, oldest first. */
+  subagents: SessionSubagent[];
   /** Raw text for session JSON columns that failed to parse, keyed by column. */
   session_raw: Record<string, string>;
 }

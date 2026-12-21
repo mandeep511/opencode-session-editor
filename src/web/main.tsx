@@ -5,6 +5,8 @@ import { actions } from "./store";
 import { libraryActions } from "./library";
 import { initNavigation } from "./nav";
 import { installBindings } from "./bindings";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { CrashFallback, goHomeFromCrash } from "./components/CrashFallback";
 import "./styles.css";
 
 installBindings();
@@ -17,6 +19,18 @@ if (!root) throw new Error("Recast root element is missing");
 
 createRoot(root).render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary
+      label="application"
+      fallback={(error) => (
+        <CrashFallback
+          scope="app"
+          error={error}
+          onRetry={() => window.location.reload()}
+          onHome={goHomeFromCrash}
+        />
+      )}
+    >
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>,
 );

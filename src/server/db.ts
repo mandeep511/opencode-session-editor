@@ -631,12 +631,19 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (match) => `\\${match}`);
 }
 
+/**
+ * Main chats are sessions without a parent. An orphaned child (parent row
+ * deleted) is treated as a main chat so it cannot become unreachable.
+ */
+const ROOT_SESSION_SQL =
+  "(s.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM session_v2 parent WHERE parent.id = s.parent_id))";
+
 export function listSessions(query: string, limit = 400): SessionListItem[] {
   const db = openRead();
   const trimmed = query.trim();
   const where = trimmed
-    ? `WHERE (s.title LIKE @q ESCAPE '\\' OR s.slug LIKE @q ESCAPE '\\' OR s.directory LIKE @q ESCAPE '\\' OR p.name LIKE @q ESCAPE '\\')`
-    : "";
+    ? `WHERE ${ROOT_SESSION_SQL} AND (s.title LIKE @q ESCAPE '\\' OR s.slug LIKE @q ESCAPE '\\' OR s.directory LIKE @q ESCAPE '\\' OR p.name LIKE @q ESCAPE '\\')`
+    : `WHERE ${ROOT_SESSION_SQL}`;
   const rows = db
     .prepare(
       `SELECT s.id, s.title, s.slug, s.directory, s.project_id, s.parent_id,
@@ -678,9 +685,10 @@ function safeParse(value: unknown): Json | null {
 
 export function listProjects(): { project: Project; session_count: number; directories: ProjectDirectory[] }[] {
   const db = openRead();
+  const where = ROOT_SESSION_SQL;
   const rows = db
     .prepare(
-      `SELECT p.*, (SELECT COUNT(*) FROM session_v2 s WHERE s.project_id = p.id) AS session_count
+      `SELECT p.*, (SELECT COUNT(*) FROM session_v2 s WHERE s.project_id = p.id AND ${where}) AS session_count
          FROM project p ORDER BY p.time_updated DESC`,
     )
     .all() as Record<string, unknown>[];
@@ -708,7 +716,8 @@ export function listProjects(): { project: Project; session_count: number; direc
 
 export function countRows(): { sessions: number; projects: number } {
   const db = openRead();
-  const sessions = (db.prepare("SELECT COUNT(*) AS c FROM session_v2").get() as { c: number }).c;
+  const where = ROOT_SESSION_SQL;
+  const sessions = (db.prepare(`SELECT COUNT(*) AS c FROM session_v2 s WHERE ${where}`).get() as { c: number }).c;
   const projects = (db.prepare("SELECT COUNT(*) AS c FROM project").get() as { c: number }).c;
   return { sessions, projects };
 }

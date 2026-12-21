@@ -507,10 +507,11 @@ export function createApi(ctx: ApiContext): express.Router {
       throw errors.badRequest('Type RESTART to confirm.', "The confirmation field must contain RESTART exactly.");
     }
     const result = scheduleRestart();
-    logActivity("restart-opencode", null, { executable: result.executable });
+    logActivity("restart-opencode", null, { executable: result.executable, layout: result.layout });
     res.json({
       scheduled: true,
       executable: result.executable,
+      layout: result.layout,
       message: "OpenCode will close in about a second and reopen. This window will disconnect.",
     });
   }));

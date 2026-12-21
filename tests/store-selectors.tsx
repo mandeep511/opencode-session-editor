@@ -91,3 +91,40 @@ act(() => { renderer!.unmount(); });
 console.info("  ok   selectors isolate unrelated state changes");
 console.info("  ok   derived selectors are cached and can supply an equality key");
 console.info("  ok   useActions keeps a stable identity");
+
+// An ErrorBoundary contains a render crash and hands the fallback a reset so a
+// retry can succeed without reloading the page.
+const { ErrorBoundary } = await import("../src/web/components/ErrorBoundary");
+let shouldThrow = true;
+function Bomb(): ReactElement {
+  if (shouldThrow) throw new Error("boom");
+  return <span>recovered</span>;
+}
+const crash: { error: Error | null; reset: (() => void) | null } = { error: null, reset: null };
+const consoleError = console.error;
+console.error = () => {};
+let boundary: ReactTestRenderer | null = null;
+try {
+  act(() => {
+    boundary = create(
+      <ErrorBoundary
+        fallback={(error, reset) => {
+          crash.error = error;
+          crash.reset = reset;
+          return <span>fallback</span>;
+        }}
+      >
+        <Bomb />
+      </ErrorBoundary>,
+    );
+  });
+} finally {
+  console.error = consoleError;
+}
+assert.equal(crash.error?.message, "boom", "boundary catches the render error");
+assert.ok(JSON.stringify(boundary!.toJSON()).includes("fallback"), "boundary renders the fallback");
+shouldThrow = false;
+act(() => { crash.reset?.(); });
+assert.ok(JSON.stringify(boundary!.toJSON()).includes("recovered"), "reset clears the boundary");
+act(() => { boundary!.unmount(); });
+console.info("  ok   error boundary contains a render crash and resets");

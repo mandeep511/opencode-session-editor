@@ -105,7 +105,7 @@ export function CommandPalette() {
     const external: PaletteSession[] = source === "opencode"
       ? []
       : agentSessions
-          .filter((row: AgentSessionRow) => source === "all" || row.agent === source)
+          .filter((row: AgentSessionRow) => (source === "all" || row.agent === source) && !row.subagent)
           .map((row: AgentSessionRow) => ({
             key: row.key,
             agent: row.agent,
