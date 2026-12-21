@@ -24,8 +24,10 @@ if (!fs.existsSync(dist)) {
   }
 }
 
-const child = spawn(process.execPath, ["--import", "tsx", "src/server/index.ts", "--open"], {
+const extraArgs = process.argv.slice(2);
+const child = spawn(process.execPath, ["--import", "tsx", "src/server/index.ts", "--open", ...extraArgs], {
   cwd: root,
   stdio: "inherit",
+  env: process.env,
 });
 child.on("exit", (code) => process.exit(code ?? 0));

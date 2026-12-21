@@ -14,6 +14,10 @@
   `/codex/<id>`, `/opencode/<id>`), browser Back and Forward work, the top bar
   has history arrows, `Alt+←` / `Alt+→` work, deep links reload, and staged
   work opens a guard before the route changes.
+- LAN mode for mobile testing: `npm start -- --lan` serves the built client on
+  every interface and prints the network URLs; `npm run dev:lan` does the same
+  for the Vite dev server. It is opt-in, allows private-network origins, and
+  still blocks public sites.
 - A render error no longer leaves a blank tab. Session and app error boundaries
   show a recovery sheet with **Reload session**, **Back to sessions**, **Reload
   app**, **Copy error details**, and **Reset saved view**. Missing optional

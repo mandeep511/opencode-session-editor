@@ -8,7 +8,7 @@ if not exist node_modules (
   if errorlevel 1 goto :error
 )
 
-call npm start
+call npm start -- %*
 if errorlevel 1 goto :error
 goto :eof
 

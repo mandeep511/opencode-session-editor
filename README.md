@@ -117,7 +117,16 @@ npm install
 npm start
 ```
 
-It builds once, serves on `127.0.0.1:5177` (next free port if taken), and opens the browser. Loopback only. No telemetry. No cloud.
+It builds once, serves on `127.0.0.1:5177` (next free port if taken), and opens the browser. Loopback only by default. No telemetry. No cloud.
+
+To open Recast from your phone on the same Wi-Fi, start it in LAN mode:
+
+```bash
+npm start -- --lan      # built client, http://<your-ip>:5177
+npm run dev:lan         # Vite dev server, http://<your-ip>:5173
+```
+
+The terminal prints the network URLs to use (for example `http://192.168.1.10:5177`, or `:5173` in dev). LAN mode is opt-in: it binds all interfaces and allows private-network origins while still blocking public websites. Anyone on that network who can reach the port can edit sessions, so use it on a network you trust and turn it off when you are done. If Windows Firewall prompts for Node.js, allow it on the current network.
 
 OpenCode, Claude Code, and Codex are discovered from their normal local paths at launch. Nothing needs to be imported. If a source is missing, it stays in the picker with the paths Recast looked for instead of disappearing.
 

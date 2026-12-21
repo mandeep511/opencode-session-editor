@@ -6,6 +6,7 @@ import Database from "better-sqlite3";
 import { fileURLToPath } from "node:url";
 import { createDemoDb } from "./fixtures";
 import { buildRestartScript } from "../src/server/opencode";
+import { isLocalOrigin } from "../src/server/api";
 import { buildComposedMessage, composeInputFromDraft, newComposeBlock } from "../src/web/compose";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -275,6 +276,21 @@ async function runTests(base: string, child: ChildProcess): Promise<void> {
       restartScript.includes("'opencode-cli'") &&
       restartScript.includes("Start-Process -FilePath 'C:\\Program Files\\OpenCode\\opencode-desktop.exe'"),
     restartScript,
+  );
+  check(
+    "loopback origins are allowed and LAN origins are off by default",
+    isLocalOrigin("http://127.0.0.1:5177") &&
+      isLocalOrigin("http://localhost:5173") &&
+      !isLocalOrigin("http://192.168.1.10:5173"),
+  );
+  check(
+    "LAN mode allows private origins but still blocks public sites",
+    isLocalOrigin("http://192.168.1.10:5173", true) &&
+      isLocalOrigin("http://10.0.0.4:5177", true) &&
+      isLocalOrigin("http://172.20.160.1:5173", true) &&
+      isLocalOrigin("http://100.98.216.101:5177", true) &&
+      !isLocalOrigin("https://evil.example", true) &&
+      !isLocalOrigin("http://8.8.8.8:5173", true),
   );
 
   const status = await api("/status");

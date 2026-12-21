@@ -1,6 +1,7 @@
 import express from "express";
 import compression from "compression";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -19,6 +20,7 @@ const webDist = path.resolve(here, "../../dist/web");
 
 async function main(): Promise<void> {
   const openBrowser = process.argv.includes("--open");
+  const lan = process.argv.includes("--lan") || /^(1|true|yes|on)$/i.test(process.env.RECAST_LAN ?? "");
   const { config, paths } = loadConfig();
   ensureDirs(paths);
   initRepo(paths);
@@ -52,6 +54,7 @@ async function main(): Promise<void> {
     recovery,
     openingDb: dbPath,
     openBrowser,
+    lan,
   };
 
   const app = express();
@@ -99,10 +102,19 @@ async function main(): Promise<void> {
     });
   }
 
-  const port = await listen(app, config.port);
+  const port = await listen(app, config.port, lan ? "0.0.0.0" : "127.0.0.1");
   ctx.port = port;
   const url = `http://127.0.0.1:${port}`;
-  printBanner({ url, dbPath, dataDir: paths.dataDir, schemaCompatible: safeCompatible(), recovery, agents: agentSummary(paths, dbPath) });
+  printBanner({
+    url,
+    lan,
+    network: lan ? networkUrls(port) : [],
+    dbPath,
+    dataDir: paths.dataDir,
+    schemaCompatible: safeCompatible(),
+    recovery,
+    agents: agentSummary(paths, dbPath),
+  });
   if (openBrowser) openUrl(url);
 
   const shutdown = (): void => {
@@ -121,11 +133,11 @@ function safeCompatible(): boolean {
   }
 }
 
-function listen(app: express.Express, preferred: number): Promise<number> {
+function listen(app: express.Express, preferred: number, host: string): Promise<number> {
   return new Promise((resolve, reject) => {
     let attempt = 0;
     const tryPort = (port: number): void => {
-      const server = app.listen(port, "127.0.0.1");
+      const server = app.listen(port, host);
       server.once("listening", () => resolve(port));
       server.once("error", (error: NodeJS.ErrnoException) => {
         if (error.code === "EADDRINUSE" && attempt < 12) {
@@ -142,6 +154,8 @@ function listen(app: express.Express, preferred: number): Promise<number> {
 
 function printBanner(input: {
   url: string;
+  lan: boolean;
+  network: { name: string; url: string }[];
   dbPath: string;
   dataDir: string;
   schemaCompatible: boolean;
@@ -152,17 +166,42 @@ function printBanner(input: {
     "",
     `  Recast ${APP_VERSION}`,
     `  ${input.url}`,
+  ];
+  if (input.lan) {
+    if (input.network.length > 0) {
+      lines.push("", "  on your network");
+      for (const entry of input.network) {
+        lines.push(`    ${entry.name.padEnd(18)} ${entry.url}`);
+      }
+    } else {
+      lines.push("", "  LAN mode is on, but no non-loopback IPv4 address was found.");
+    }
+    lines.push("    LAN access is on — anyone on this network with the link can edit these sessions.");
+  }
+  lines.push(
     "",
     `  database   ${input.dbPath}`,
     `  workspace  ${input.dataDir}`,
     `  schema     ${input.schemaCompatible ? "compatible" : "not editable — open the app for details"}`,
-  ];
+  );
   if (input.agents) lines.push(`  agents     ${input.agents}`);
   if (input.recovery?.needed) {
     lines.push(`  recovery   ${input.recovery.recovered ? "completed" : "needs attention"}`);
   }
   lines.push("");
   console.log(lines.join("\n"));
+}
+
+function networkUrls(port: number): { name: string; url: string }[] {
+  const out: { name: string; url: string }[] = [];
+  for (const [name, entries] of Object.entries(os.networkInterfaces())) {
+    for (const entry of entries ?? []) {
+      if (entry.family !== "IPv4" || entry.internal) continue;
+      if (entry.address.startsWith("169.254.")) continue;
+      out.push({ name, url: `http://${entry.address}:${port}` });
+    }
+  }
+  return out;
 }
 
 function agentSummary(paths: Paths, dbPath: string): string {

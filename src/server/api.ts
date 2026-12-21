@@ -1,5 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import type {
@@ -72,6 +73,8 @@ export interface ApiContext {
   recovery: RecoveryReport | null;
   openingDb: string;
   openBrowser: boolean;
+  /** Opt-in LAN mode: bind beyond loopback and allow private-network origins. */
+  lan: boolean;
 }
 
 const applyOptionsSchema = z.object({
@@ -140,7 +143,7 @@ export function createApi(ctx: ApiContext): express.Router {
     res.setHeader("Cache-Control", "no-store");
     if (req.path === "/token") return next();
     const origin = req.get("origin");
-    if (origin && !isLocalOrigin(origin)) {
+    if (origin && !isLocalOrigin(origin, ctx.lan)) {
       return next(new AppError("ORIGIN_BLOCKED", "Requests from this origin are not allowed.", { status: 403 }));
     }
     if (req.get("x-recast-token") !== ctx.token) {
@@ -154,7 +157,7 @@ export function createApi(ctx: ApiContext): express.Router {
 
   router.get("/token", (req, res, next) => {
     const origin = req.get("origin");
-    if (origin && !isLocalOrigin(origin)) {
+    if (origin && !isLocalOrigin(origin, ctx.lan)) {
       return next(new AppError("ORIGIN_BLOCKED", "Requests from this origin are not allowed.", { status: 403 }));
     }
     res.json({ token: ctx.token });
@@ -623,10 +626,37 @@ export function requireAgentSessionId(value: string | undefined): string {
   return id;
 }
 
-export function isLocalOrigin(origin: string): boolean {
+function isPrivateIpv4(hostname: string): boolean {
+  const parts = hostname.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+  const [a, b] = parts as [number, number, number, number];
+  return (
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254)
+  );
+}
+
+function isPrivateIpv6(hostname: string): boolean {
+  const value = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (value === "::1") return true;
+  if (value.startsWith("::ffff:")) return isPrivateIpv4(value.slice(7));
+  const first = value.split(":")[0] ?? "";
+  // fc00::/7 unique local and fe80::/10 link-local.
+  return /^f[cd][0-9a-f]{0,2}$/.test(first) || /^fe[89ab][0-9a-f]?$/.test(first);
+}
+
+export function isLocalOrigin(origin: string, allowLan = false): boolean {
   try {
     const url = new URL(origin);
-    return (url.hostname === "127.0.0.1" || url.hostname === "localhost" || url.hostname === "[::1]");
+    const hostname = url.hostname.toLowerCase();
+    if (hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]") return true;
+    if (!allowLan) return false;
+    if (isPrivateIpv4(hostname) || isPrivateIpv6(hostname)) return true;
+    // Local machine names and mDNS names are also same-LAN origins.
+    return hostname === os.hostname().toLowerCase() || hostname.endsWith(".local");
   } catch {
     return false;
   }
@@ -761,6 +791,7 @@ export function defaultContext(): ApiContext {
     recovery: null,
     openingDb: "",
     openBrowser: false,
+    lan: false,
   };
 }
 
